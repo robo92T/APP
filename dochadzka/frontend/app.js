@@ -435,19 +435,29 @@ async function attendanceSettingsView(){
  if(currentUser?.role!=='admin')return navigate('dashboard');
  const data=await api('/api/admin/attendance-settings');
  $('#content').innerHTML='<div class="panel" style="max-width:760px">'
-   +'<div class="section-top"><div><h3>Nastavenia úprav dochádzky</h3><p class="muted">Platí pre opravy príchodov, odchodov, prestávok a ručné mzdové zložky v hromadnom aj individuálnom výkaze.</p></div></div>'
+   +'<div class="section-top"><div><h3>Nastavenia úprav dochádzky</h3><p class="muted">Spoločné nastavenia pre administrátorov a personalistov, pri osobnom aj hromadnom výkaze.</p></div></div>'
    +'<label class="field" style="display:flex;align-items:center;gap:12px;padding:12px 0"><input id="settingRequireReason" type="checkbox" style="width:22px;height:22px;flex-shrink:0" '+(data.require_reason?'checked':'')+'>'
    +'<span><strong>Povinný dôvod / poznámka pri úprave dochádzky</strong><small style="display:block;margin-top:4px">Zapnuté: minimálne 8 znakov. Vypnuté: poznámka je nepovinná.</small></span></label>'
+   +'<div class="divider"></div><h4>Jednoduchý editor dochádzky</h4>'
+   +'<p class="subtle">Pri otvorení dňa sa zobrazí prehľad jeho aktuálnych záznamov. Formuláre sa otvoria až cez tlačidlo Upraviť alebo + Pridať.</p>'
+   +'<label class="field"><span>Predvolená voľba po kliknutí na + Pridať</span>'
+   +'<select id="settingDefaultAddType"><option value="punch" '+(data.default_add_type==='punch'?'selected':'')+'>Príchod / odchod / prestávka</option>'
+   +'<option value="wage" '+(data.default_add_type==='wage'?'selected':'')+'>Mzdová zložka</option>'
+   +'<option value="absence" '+(data.default_add_type==='absence'?'selected':'')+'>Neprítomnosť / dovolenka</option></select></label>'
+   +'<label class="field" style="display:flex;align-items:center;gap:12px;padding:12px 0"><input id="settingHighlightWarnings" type="checkbox" style="width:22px;height:22px;flex-shrink:0" '+(data.highlight_warnings?'checked':'')+'>'
+   +'<span><strong>Zvýrazňovať dni s upozorneniami</strong><small style="display:block;margin-top:4px">V osobnej mesačnej tabuľke farebne označiť dni vyžadujúce kontrolu. Upozornenia zostanú v údajoch aj pri vypnutí.</small></span></label>'
    +'<div class="notice">Audit zostáva zapnutý v obidvoch režimoch – zaznamená používateľa, čas a vykonanú zmenu. Vypnutie povinného dôvodu nemení pravidlá uzávierok ani zákonné kontroly.</div>'
-   +'<div class="actions"><button type="button" class="primary" id="settingSaveReason">Uložiť nastavenie</button></div>'
-   +'<p class="subtle" id="settingReasonStatus">'+(data.updated_by?'Posledná zmena: '+esc(data.updated_by):'Predvolené nastavenie: povinný dôvod')+'</p></div>';
+   +'<div class="actions"><button type="button" class="primary" id="settingSaveReason">Uložiť nastavenia</button></div>'
+   +'<p class="subtle" id="settingReasonStatus">'+(data.updated_by?'Posledná zmena: '+esc(data.updated_by):'Predvolené nastavenia')+'</p></div>';
  $('#settingSaveReason').onclick=async()=>{
   const desired=$('#settingRequireReason').checked;
+  const default_add_type=$('#settingDefaultAddType').value;
+  const highlight_warnings=$('#settingHighlightWarnings').checked;
   try{
-   const saved=await api('/api/admin/attendance-settings',{method:'PUT',body:JSON.stringify({require_reason:desired})});
+   const saved=await api('/api/admin/attendance-settings',{method:'PUT',body:JSON.stringify({require_reason:desired,default_add_type,highlight_warnings})});
    editReasonRequired=saved.require_reason;
-   $('#settingReasonStatus').textContent='Uložené. '+(saved.require_reason?'Povinný dôvod je zapnutý.':'Poznámka je odteraz nepovinná.');
-   toast('Nastavenie dochádzky uložené');
+   $('#settingReasonStatus').textContent='Uložené. '+(saved.require_reason?'Povinný dôvod je zapnutý.':'Poznámka je nepovinná.')+' Predvolený typ zápisu a zvýrazňovanie sa použijú pri ďalšom otvorení výkazu.';
+   toast('Nastavenia dochádzky uložené');
   }catch(e){toast(e.message,true)}
  };
 }
