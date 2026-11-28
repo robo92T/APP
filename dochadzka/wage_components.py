@@ -13,11 +13,13 @@ from sqlalchemy import Boolean,Date,DateTime,ForeignKey,Integer,String,select
 from sqlalchemy.orm import Mapped,mapped_column,Session
 
 TZ=ZoneInfo("Europe/Bratislava")
-KINDS={
- "business_trip":"Služobná cesta","service_errand":"Služobné dôvody (vybavovanie mimo pracoviska)",
- "doctor":"Lekár","accompany":"Sprevádzanie","home_office":"Home office"}
+from attendance_catalog import ABSENCE_LABELS
+WAGE_CODES={"business_trip","service_errand","doctor","accompany","home_office",
+    "doctor_unpaid","accompany_unpaid","blood_donation","training","paid_leave",
+    "unpaid","ocr","sick","wedding","funeral"}
+KINDS={code:ABSENCE_LABELS[code] for code in ABSENCE_LABELS if code in WAGE_CODES}
 MODES={"all_day","time_range","punched"}
-PAYROLL_CREDIT_KINDS={"business_trip","service_errand","doctor","accompany"}
+PAYROLL_CREDIT_KINDS={"business_trip","service_errand","doctor","accompany","blood_donation","paid_leave","training"}
 def get_mode_minutes(record,planned,worked):
     if record.mode=="all_day":return max(0,planned)
     if record.mode=="punched":return max(0,worked)
@@ -29,7 +31,7 @@ def get_mode_minutes(record,planned,worked):
 class NewComponent(BaseModel):
     employee_id:int=Field(gt=0)
     day:date
-    kind:Literal["business_trip","service_errand","doctor","accompany","home_office"]
+    kind:str=Field(max_length=32)
     mode:Literal["all_day","time_range","punched"]
     starts_at:Optional[datetime]=None
     ends_at:Optional[datetime]=None
@@ -79,6 +81,7 @@ def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
         return [serialize(x) for x in session.scalars(q.order_by(WageComponent.day.desc(),WageComponent.id.desc())).all()]
     @app.post("/api/wage-components",dependencies=[Depends(require_role("admin","hr"))],status_code=201)
     def create(data:NewComponent,actor=Depends(require_role("admin","hr")),session:Session=Depends(db)):
+        if data.kind not in KINDS:raise HTTPException(422,"Neznáma mzdová zložka")
         e=session.get(Employee,data.employee_id)
         if not e:raise HTTPException(404,"Zamestnanec neexistuje")
         if data.day<e.start_date or (e.end_date and data.day>e.end_date):

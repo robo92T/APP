@@ -20,7 +20,10 @@ TZ=ZoneInfo("Europe/Bratislava")
 FIELDS={
  "month":["personal_number","full_name","month","fond_min","worked_min","credited_min",
           "saldo_min","night_min","saturday_min","sunday_min","holiday_min","vacation_min",
-          "doctor_min","accompany_min","ocr_calendar_days","warnings"],
+          "doctor_min","accompany_min","blood_donation_min","service_errand_min",
+          "business_trip_min","training_min","paid_leave_min","unpaid_min",
+          "doctor_unpaid_min","accompany_unpaid_min","sick_min","ocr_min",
+          "ocr_calendar_days","warnings"],
  "day":["personal_number","full_name","day","first_in","last_out","planned_min","worked_min",
         "credited_min","saldo_min","absence","warnings"],
  "absence":["personal_number","full_name","kind","start","end","minutes","status","month"]
@@ -134,6 +137,10 @@ def install(app,Base,Employee,Event,Absence,Shift,engine,db,require_role,audit,b
                     "holiday_min":category["holiday_label_minutes"],
                     "vacation_min":by_kind.get("vacation",0),"doctor_min":by_kind.get("doctor",0),
                     "accompany_min":by_kind.get("accompany",0),
+                    **{kind+"_min":by_kind.get(kind,0) for kind in
+                        ("blood_donation","service_errand","business_trip","training",
+                         "paid_leave","unpaid","doctor_unpaid","accompany_unpaid",
+                         "sick","ocr")},
                     "ocr_calendar_days":sum((min(a.end,end)-max(a.start,start)).days+1
                         for a in approved if a.kind=="ocr"),
                     "warnings":sum(len(r["warnings"]) for r in daily)+len(category["warnings"])})
