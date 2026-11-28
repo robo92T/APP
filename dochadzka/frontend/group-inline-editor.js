@@ -8,6 +8,11 @@
     training:'Školenie',paid_leave:'Platené voľno',unpaid:'Neplatené voľno',
     ocr:'OČR',sick:'PN',wedding:'Svadba',funeral:'Pohreb',home_office:'Home office'
   };
+  const absenceKinds={vacation:'Dovolenka',doctor:'Lekár',accompany:'Sprevádzanie',
+    blood_donation:'Darovanie krvi',ocr:'OČR',sick:'PN',paid_leave:'Platené voľno',
+    unpaid:'Neplatené voľno',maternity:'Materská',paternity:'Otcovská',
+    parental:'Rodičovská',wedding:'Svadba',funeral:'Pohreb',training:'Školenie',
+    business_trip:'Služobná cesta',service_errand:'Služobné dôvody',other:'Iná neprítomnosť'};
   const eventKinds={in:'Príchod',out:'Odchod',break_start:'Začiatok prestávky',break_end:'Koniec prestávky'};
   const minutes=key=>key==='saldo_min'||key.endsWith('_min');
   const localClock=value=>new Date(value).toLocaleString('sv-SE',{timeZone:'Europe/Bratislava'}).slice(0,16).replace(' ','T');
@@ -28,7 +33,7 @@
     let month=(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
     let selectedDay=groupReportState.mode==='day'?groupReportState.day:
       (localDate().slice(0,7)===month?localDate():month+'-01');
-    let focusedField=opts.focus||'first_in',dayRows=[],activeEvents=[],activeWages=[];
+    let focusedField=opts.focus||'first_in',dayRows=[],activeEvents=[],activeWages=[],activeAbsences=[];
     let dirty=false,sequence=0;
     const close=()=>{host.innerHTML='';if(dirty&&view==='groupReport')groupReportView()};
     host.innerHTML='<div class="gr-detail-backdrop"><div class="gr-detail-sheet gr-detail-sheet-wide" role="dialog" aria-modal="true" aria-labelledby="grDetailTitle">'
@@ -81,11 +86,13 @@
       const selectedRow=dayRows.find(r=>r.date===selectedDay);
       const eventRows=activeEvents.filter(e=>localDay(e.at)===selectedDay);
       const wageRows=activeWages.filter(w=>w.day===selectedDay&&w.active);
+      const absenceRows=activeAbsences.filter(a=>a.start<=selectedDay&&a.end>=selectedDay);
       const prefilled=defaultKind(focusedField);
       wrap.innerHTML='<div class="section-top"><div><h3>Editácia dňa '+esc(selectedDay)+'</h3><span class="muted">'
         +esc(selectedRow?.component||'Bez záznamu')+'</span></div></div>'
         +'<div class="gr-detail-actions actions"><button type="button" class="secondary" id="grAddPunch">＋ Pridať príchod / odchod</button>'
-        +'<button type="button" class="secondary" id="grAddWage">＋ Pridať mzdovú zložku</button></div>'
+        +'<button type="button" class="secondary" id="grAddWage">＋ Pridať mzdovú zložku</button>'
+        +'<button type="button" class="secondary" id="grAddAbsence">＋ Pridať dovolenku / neprítomnosť</button></div>'
         +'<div class="gr-editor-block"><h4>Príchody, odchody a prestávky</h4>'
         +(eventRows.length?'<div class="scroll"><table><thead><tr><th>Čas</th><th>Typ</th><th>Zdroj</th><th>Akcie</th></tr></thead><tbody>'
           +eventRows.map(e=>'<tr><td>'+esc(localClock(e.at).replace('T',' '))+'</td><td>'+esc(eventKinds[e.kind]||e.kind)+'</td><td>'+esc(e.origin||'—')+'</td><td>'
@@ -108,9 +115,24 @@
         +'<label class="field gr-person-time hidden"><span>Do</span><input name="ends_at" type="time" value="12:00"></label>'
         +'<label class="field gr-reason"><span>Pracovný dôvod / poznámka (min. 8 znakov)</span><input name="note" minlength="8" maxlength="400" required placeholder="Napr. vyšetrenie u lekára, schválené HR"></label>'
         +'</div><button type="submit" class="primary">＋ Pridať mzdovú zložku s auditom</button></form></div>'
+        +'<div class="gr-editor-block"><h4>Dovolenky, PN, OČR a ostatné neprítomnosti</h4>'
+        +(absenceRows.length?'<div class="scroll"><table><thead><tr><th>Typ</th><th>Od – do</th><th>Stav</th><th>Akcia</th></tr></thead><tbody>'
+          +absenceRows.map(a=>'<tr><td>'+esc(absenceKinds[a.kind]||a.kind)+'</td><td>'+esc(a.start)+' – '+esc(a.end)+'</td><td>'
+          +esc(a.status==='pending'?'Čaká na schválenie':a.status==='approved'?'Schválené':'Zamietnuté')+'</td><td>'
+          +(a.status==='pending'?'<button type="button" class="secondary mini" data-person-absence-approve="'+a.id+'">Schváliť</button> <button type="button" class="secondary mini" data-person-absence-reject="'+a.id+'">Zamietnuť</button>':'—')
+          +'</td></tr>').join('')+'</tbody></table></div>':'<p class="subtle">Žiadna evidencia neprítomnosti na vybraný deň.</p>')
+        +'<form id="grPersonAbsenceForm"><div class="form-grid">'
+        +'<label class="field"><span>Neprítomnosť</span><select name="kind">'+options(absenceKinds,absenceKinds[String(focusedField).replace(/_min$/,'')]?String(focusedField).replace(/_min$/,''):'vacation')+'</select></label>'
+        +'<label class="field"><span>Od</span><input name="start" type="date" required value="'+esc(selectedDay)+'"></label>'
+        +'<label class="field"><span>Do</span><input name="end" type="date" required value="'+esc(selectedDay)+'"></label>'
+        +'<label class="field"><span>Minúty (nepovinné, iba 1 deň)</span><input name="minutes" type="number" min="1" max="1440" placeholder="Celodenné = prázdne"></label>'
+        +'<label class="field gr-reason"><span>Poznámka</span><input name="note" maxlength="400" placeholder="Dôvod evidencie alebo podklad"></label>'
+        +'</div><button type="submit" class="primary">＋ Pridať neprítomnosť</button></form>'
+        +'<p class="subtle">Nová neprítomnosť spravidla čaká na schválenie. PN a OČR sú automaticky schválené podľa existujúcich pravidiel aplikácie.</p></div>'
         +'<p class="subtle">Oprava mzdovej zložky = auditované storno a nový záznam. Časy, fond a saldo sú orientačné; uzávierky chránia serverové pravidlá.</p>';
       wrap.querySelector('#grAddPunch').onclick=()=>wrap.querySelector('#grPersonPunchForm [name=occurred_at]').focus();
       wrap.querySelector('#grAddWage').onclick=()=>wrap.querySelector('#grPersonWageForm [name=kind]').focus();
+      wrap.querySelector('#grAddAbsence').onclick=()=>wrap.querySelector('#grPersonAbsenceForm [name=kind]').focus();
       wrap.querySelector('#grPunchReset').onclick=()=>{
         const form=wrap.querySelector('#grPersonPunchForm');form.reset();form.elements.event_id.value='';
         form.elements.occurred_at.value=clockValue(selectedDay);
@@ -147,6 +169,24 @@
           dirty=true;toast('Zložka auditovane stornovaná');await loadMonth()}
         catch(e){toast(e.message,true)}
       });
+      for(const [action,route] of [['approve','approve'],['reject','reject']]){
+        wrap.querySelectorAll('[data-person-absence-'+action+']').forEach(btn=>btn.onclick=async()=>{
+          if(!confirm((action==='approve'?'Schváliť':'Zamietnuť')+' neprítomnosť zamestnanca?'))return;
+          try{await api('/api/absences/'+btn.dataset['personAbsence'+action[0].toUpperCase()+action.slice(1)]+'/'+route,{method:'POST'});
+            dirty=true;toast('Neprítomnosť bola '+(action==='approve'?'schválená':'zamietnutá'));await loadMonth()}
+          catch(e){toast(e.message,true)}
+        });
+      }
+      wrap.querySelector('#grPersonAbsenceForm').onsubmit=async e=>{
+        e.preventDefault();
+        const p=Object.fromEntries(new FormData(e.target));p.employee_id=employeeId;
+        if(p.end<p.start)return toast('Koniec nesmie byť pred začiatkom',true);
+        if(p.start!==p.end&&p.minutes)return toast('Minúty zadávaj iba pre jeden deň',true);
+        p.minutes=p.minutes?Number(p.minutes):null;
+        try{const response=await api('/api/absences',{method:'POST',body:JSON.stringify(p)});
+          dirty=true;toast(response.status==='approved'?'Neprítomnosť zapísaná':'Neprítomnosť uložená – čaká na schválenie');await loadMonth()}
+        catch(error){toast(error.message,true)}
+      };
       wrap.querySelector('#grPersonPunchForm').onsubmit=async e=>{
         e.preventDefault();
         const form=e.target,record=Object.fromEntries(new FormData(form));
@@ -178,12 +218,13 @@
       const seq=++sequence;
       host.querySelector('#grPersonDayEditor').innerHTML='<p class="subtle">Načítavam záznamy a mzdové zložky…</p>';
       try{
-        const [events,wages]=await Promise.all([
+        const [events,wages,absences]=await Promise.all([
           api('/api/corrections/events?employee_id='+employeeId+'&start='+selectedDay+'&end='+selectedDay),
-          api('/api/wage-components?year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId)
+          api('/api/wage-components?year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId),
+          api('/api/absences?year='+month.slice(0,4)+'&employee_id='+employeeId)
         ]);
         if(seq!==sequence||!host.querySelector('.gr-detail-sheet'))return;
-        activeEvents=events;activeWages=wages;renderDayEditor();
+        activeEvents=events;activeWages=wages;activeAbsences=absences;renderDayEditor();
       }catch(e){if(seq===sequence&&host.querySelector('.gr-detail-sheet')){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
     }
     async function loadMonth(){
