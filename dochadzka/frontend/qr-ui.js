@@ -29,6 +29,10 @@ function historyTable(rows,admin=false){
 async function employee(api){
  stop();
  const ticket=sequence;
+ // A QR route may be opened again while already active: remove stale
+ // buttons/codes immediately so the user cannot issue with old state.
+ const loading=$("#content");
+ if(loading)loading.innerHTML='<section class="panel"><div class="notice">Načítavam aktuálny stav QR prechodu…</div></section>';
  const [catalog,state,history]=await Promise.all([
    api("/api/qr/catalog"),api("/api/me/qr/state"),api("/api/me/qr/history")]);
  if(ticket!==sequence)return;
