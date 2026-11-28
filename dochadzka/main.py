@@ -510,3 +510,15 @@ if os.getenv("APP_ENV") == "preview" and os.getenv("DEMO_SEED") == "10":
                 and _demo_account.employee_id == _demo_emp.id)
             print("BID_PREVIEW_EMPLOYEE_ACCOUNT_READY=" + str(_demo_link_ok),flush=True)
             print("BID_PREVIEW_EMPLOYEE_ACCOUNT_LINK_OK=" + str(_demo_link_ok),flush=True)
+
+# One-shot production-verification hook only for the already-seeded *fictional*
+# preview PostgreSQL. Never expose a web endpoint, never run in real deployments,
+# and never run unless the operator explicitly supplies an environment run ID.
+if (os.getenv("BID_LIVE_SMOKE_RUN", "").strip()
+    and os.getenv("APP_ENV") == "preview"
+    and os.getenv("DEMO_SEED") == "10"
+    and os.getenv("ALLOW_DEMO_SEED_ON_POSTGRES") == "true"
+    and engine.dialect.name == "postgresql"
+    and engine.url.database == "sk_dochadzka_db"):
+    from production_smoke import launch_once as _launch_live_smoke_once
+    _launch_live_smoke_once()
