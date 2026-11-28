@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 BASE="http://127.0.0.1:8000"
 ADMIN_VIEWS=["dashboard","organization","employees","requests","shifts","travel",
              "meals","approvalCenter","groupReport","reports","corrections","quality",
-             "payroll","exports","legal","legalMonitor","holidays","terminal","accounts"]
+             "payroll","exports","legal","legalMonitor","holidays","terminal","qrTransitions","accounts"]
 
 async def login(page,username,password):
     await page.goto(BASE+"/",wait_until="domcontentloaded")

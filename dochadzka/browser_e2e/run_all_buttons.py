@@ -14,8 +14,8 @@ from playwright.async_api import async_playwright, TimeoutError as PlaywrightTim
 BASE="http://127.0.0.1:8000"
 ADMIN_VIEWS=["dashboard","organization","employees","requests","shifts","travel",
     "meals","approvalCenter","groupReport","reports","corrections","quality",
-    "payroll","exports","legal","legalMonitor","holidays","terminal","accounts"]
-EMP_VIEWS=["dashboard","reports","requests","accounts"]
+    "payroll","exports","legal","legalMonitor","holidays","terminal","qrTransitions","accounts"]
+EMP_VIEWS=["dashboard","qr","reports","requests","accounts"]
 errors=[]
 inventory=[]
 actions=[]
@@ -59,7 +59,11 @@ async def history_test(page,views,label):
         # Employee view is mobile: the desktop sidebar is intentionally hidden.
         selector=(f'#mobileBottomNav [data-mobile-tab="{v}"]' if label=="employee"
                   else f'.sidebar .nav[data-view="{v}"]')
-        await page.locator(selector).click(timeout=5000)
+        if label=="employee" and not await page.locator(selector).count():
+            await page.locator("#mobileMoreToggle").click()
+            await page.locator(f'#mobileMoreList [data-mobile-menu-view="{v}"]').click(timeout=5000)
+        else:
+            await page.locator(selector).click(timeout=5000)
         await page.wait_for_function('(v)=>[...document.querySelectorAll(".sidebar .nav")].some(n=>n.dataset.view===v&&n.classList.contains("active"))',arg=v,timeout=9000)
         assert await page.evaluate("location.hash")=="#"+v,f"{label} route URL mismatch {v}"
     for v in reversed(path[:-1]):
@@ -217,7 +221,7 @@ async def main():
         await login(admin,os.environ["BOOTSTRAP_ADMIN_USERNAME"],os.environ["BOOTSTRAP_ADMIN_PASSWORD"])
         await login(employee,"demo.zamestnanec",os.environ["DEMO_EMPLOYEE_PASSWORD"])
         await history_test(admin,["employees","requests","reports","dashboard","organization","quality"],"admin")
-        await history_test(employee,["requests","reports","accounts","dashboard"],"employee")
+        await history_test(employee,["qr","requests","reports","accounts","dashboard"],"employee")
         await mobile_menu(employee,"employee")
         await modal_test(admin)
         await calendar_back_test(employee,"employee")
