@@ -122,8 +122,8 @@ async def main():
         await scan(item)
         print("BID_QR_LUNCH_START_END_OK",flush=True)
         await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
-        await employee.locator('select#qrReason option[value="blood_donation"]').wait_for()
-        await employee.locator('select#qrReason option[value="service_errand"]').wait_for()
+        await employee.locator('select#qrReason option[value="blood_donation"]').wait_for(state="attached",timeout=10000)
+        await employee.locator('select#qrReason option[value="service_errand"]').wait_for(state="attached",timeout=10000)
         print("BID_QR_SHARED_WAGE_CATEGORIES_OK",flush=True)
 
         if js_errors:raise AssertionError("Browser errors: "+str(js_errors[:10]))
