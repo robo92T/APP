@@ -120,6 +120,64 @@ def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
         audit(session,actor.username,"wage_component.create",
               f"id={item.id};employee={e.id};day={data.day};kind={data.kind};mode={data.mode}")
         session.commit();return serialize(item)
+    @app.post("/api/wage-components/{component_id}/replace", dependencies=[Depends(require_role("admin","hr"))])
+    def replace_component(component_id:int, data:NewComponent,
+                          actor=Depends(require_role("admin","hr")), session:Session=Depends(db)):
+        """Atomic HR correction: retain old version; create new one in the same commit."""
+        old=session.get(WageComponent,component_id)
+        if old is None or not old.active:
+            raise HTTPException(404,"Aktívna mzdová zložka neexistuje")
+        if data.employee_id!=old.employee_id or data.day!=old.day:
+            raise HTTPException(422,"Pri oprave nemožno presúvať zložku na iného zamestnanca alebo deň")
+        if data.kind not in KINDS:raise HTTPException(422,"Neznáma mzdová zložka")
+        employee=session.get(Employee,data.employee_id)
+        if not employee or data.day<employee.start_date or (employee.end_date and data.day>employee.end_date):
+            raise HTTPException(422,"Dátum mimo pracovného pomeru")
+        if is_closed_range(session,old.day,old.day):
+            raise HTTPException(409,"Zvolený mesiac je uzavretý")
+        ensure_unconfirmed(session,old.employee_id,old.day)
+        note=validate_reason(session,data.note)
+        start=end=None
+        if data.mode=="time_range":
+            if not data.starts_at or not data.ends_at or not data.starts_at.tzinfo or not data.ends_at.tzinfo:
+                raise HTTPException(422,"Časová zložka vyžaduje začiatok, koniec a časové pásmo")
+            start=data.starts_at.astimezone(timezone.utc)
+            end=data.ends_at.astimezone(timezone.utc)
+            if start>=end or end-start>__import__("datetime").timedelta(days=1):
+                raise HTTPException(422,"Neplatný časový rozsah")
+            if start.astimezone(TZ).date()!=data.day or (end-__import__("datetime").timedelta(microseconds=1)).astimezone(TZ).date()!=data.day:
+                raise HTTPException(422,"Časový úsek musí byť v jednom lokálnom dni")
+        elif data.starts_at or data.ends_at:
+            raise HTTPException(422,"Pri celom dni alebo podľa pípnutí časové hodnoty nezadávaj")
+        others=session.scalars(select(WageComponent).where(
+            WageComponent.employee_id==data.employee_id,WageComponent.day==data.day,
+            WageComponent.active==True,WageComponent.id!=component_id)).all()
+        for other in others:
+            if other.kind==data.kind:
+                raise HTTPException(409,"Táto mzdová zložka už existuje pre daný deň")
+            if data.mode!="time_range" or other.mode!="time_range":
+                raise HTTPException(409,"Celodenné a pípnutím odvodené zložky nemožno kombinovať s inou zložkou")
+            old_start=other.starts_at.replace(tzinfo=timezone.utc) if other.starts_at.tzinfo is None else other.starts_at.astimezone(timezone.utc)
+            old_end=other.ends_at.replace(tzinfo=timezone.utc) if other.ends_at.tzinfo is None else other.ends_at.astimezone(timezone.utc)
+            if start<old_end and end>old_start:
+                raise HTTPException(409,"Časové úseky dvoch mzdových zložiek sa prekrývajú")
+        old.active=False
+        old.cancelled_by=actor.username
+        old.cancelled_at=datetime.now(timezone.utc)
+        old.cancellation_reason="Oprava mzdovej zložky v osobnom výkaze"
+        new=WageComponent(employee_id=old.employee_id,day=old.day,kind=data.kind,
+                          mode=data.mode,starts_at=start,ends_at=end,note=note,
+                          created_by=actor.username)
+        session.add(new)
+        session.flush()
+        audit(session,actor.username,"wage_component.replace",
+              f"old_id={old.id};new_id={new.id};day={old.day};"
+              f"old_kind={old.kind};new_kind={data.kind};"
+              f"old_mode={old.mode};new_mode={data.mode};"
+              f"old_note={old.note[:100]};new_note={note[:100]}")
+        session.commit()
+        return {"old":serialize(old),"new":serialize(new)}
+
     @app.post("/api/wage-components/{component_id}/cancel",dependencies=[Depends(require_role("admin","hr"))])
     def cancel(component_id:int,payload:VoidComponent,actor=Depends(require_role("admin","hr")),
         session:Session=Depends(db)):
