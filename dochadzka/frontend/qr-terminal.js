@@ -53,4 +53,6 @@ cameraBtn.onclick=async()=>{
 };
 stopBtn.onclick=stop;
 document.addEventListener("visibilitychange",()=>{if(document.hidden)void stop()});
+// QR is the primary inexpensive terminal input; legacy RFID remains optional.
+field.focus();
 })();
