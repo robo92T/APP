@@ -56,3 +56,31 @@ def test_export(client,headers,file_format,magic):
 def test_other_roles_cannot_list_staff(client):
     assert client.get("/api/group-report?mode=day&day=2026-11-12").status_code==401
     assert client.get("/api/group-report/export?mode=day&day=2026-11-12").status_code==401
+
+
+def test_individual_month_has_editable_daily_rows(client,headers):
+    overview=client.get("/api/group-report?mode=month&year=2026&month=11",headers=headers)
+    assert overview.status_code==200,overview.text
+    employee_id=overview.json()["rows"][0]["employee_id"]
+    response=client.get(
+        f"/api/group-report?mode=employee&year=2026&month=11&employee_id={employee_id}",
+        headers=headers,
+    )
+    assert response.status_code==200,response.text
+    body=response.json()
+    assert body["mode"]=="employee"
+    assert body["rows"]
+    assert all(r["employee_id"]==employee_id for r in body["rows"])
+    assert all(r["date"].startswith("2026-11-") for r in body["rows"])
+    assert {"date","first_in","last_out","worked_min","planned_min","doctor_min",
+            "credited_min","saldo_min","component","warnings"}.issubset(body["rows"][0])
+    assert len({r["date"] for r in body["rows"]})==len(body["rows"])
+
+
+def test_individual_report_requires_employee_and_admin(client,headers):
+    assert client.get("/api/group-report?mode=employee&year=2026&month=11",
+                      headers=headers).status_code==422
+    assert client.get("/api/group-report?mode=employee&year=2026&month=11&employee_id=999999",
+                      headers=headers).status_code==404
+    assert client.get("/api/group-report?mode=employee&year=2026&month=11&employee_id=1"
+                     ).status_code==401
