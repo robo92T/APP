@@ -30,6 +30,7 @@
     if(!person)return;
     const host=document.querySelector(opts.container||'#grDetail');
     if(!host)return;
+    const mandatory=await refreshEditReasonRequired();
     let month=opts.month||(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
     let selectedDay=opts.day||(opts.inline?(localDate().slice(0,7)===month?localDate():month+'-01'):
       groupReportState.mode==='day'?groupReportState.day:(localDate().slice(0,7)===month?localDate():month+'-01'));
@@ -158,6 +159,8 @@
         +'</div><button type="submit" class="primary">＋ Pridať neprítomnosť</button></form>'
         +'<p class="subtle">Nová neprítomnosť spravidla čaká na schválenie. PN a OČR sú automaticky schválené podľa existujúcich pravidiel aplikácie.</p></div>'
         +'<p class="subtle">Oprava mzdovej zložky = auditované storno a nový záznam. Časy, fond a saldo sú orientačné; uzávierky chránia serverové pravidlá.</p>';
+      setReasonFormInput(wrap.querySelector('#grPersonPunchForm [name="reason"]'),mandatory,'Dôvod opravy');
+      setReasonFormInput(wrap.querySelector('#grPersonWageForm [name="note"]'),mandatory,'Pracovný dôvod / poznámka');
       // Clicking an existing arrival/departure cell selects the correct punch for audit-safe editing.
       if(focusedField==='first_in'||focusedField==='last_out'){
         const expected=focusedField==='first_in'?'in':'out';
@@ -198,21 +201,21 @@
       });
       wrap.querySelectorAll('[data-person-event-void]').forEach(btn=>btn.onclick=async()=>{
         if(!confirm('Naozaj zneplatniť tento dochádzkový záznam?'))return;
-        const reason=prompt('Dôvod zneplatnenia (minimálne 8 znakov):');
-        if(!reason||reason.length<8)return;
+        const reason=auditReasonPrompt('zneplatnenia');
+        if(reason===null)return;
         try{await api('/api/corrections/'+btn.dataset.personEventVoid+'/void',{method:'POST',body:JSON.stringify({reason})});
           dirty=true;toast('Záznam zneplatnený, audit uložený');await loadMonth();opts.onSaved?.()}
         catch(e){toast(e.message,true)}
       });
       wrap.querySelectorAll('[data-person-event-history]').forEach(btn=>btn.onclick=async()=>{
         try{const changes=await api('/api/corrections/history/'+btn.dataset.personEventHistory);
-          alert(changes.map(x=>x.action+' · '+x.actor+' · '+x.reason+' · '+String(x.at).slice(0,19)).join('\n')||'Bez histórie')}
+          alert(changes.map(x=>x.action+' · '+x.actor+' · '+(x.reason||'Bez poznámky')+' · '+String(x.at).slice(0,19)).join('\n')||'Bez histórie')}
         catch(e){toast(e.message,true)}
       });
       wrap.querySelectorAll('[data-person-wage-void]').forEach(btn=>btn.onclick=async()=>{
         if(!confirm('Stornovať mzdovú zložku?'))return;
-        const reason=prompt('Dôvod storna (minimálne 8 znakov):');
-        if(!reason||reason.length<8)return;
+        const reason=auditReasonPrompt('storna');
+        if(reason===null)return;
         try{await api('/api/wage-components/'+btn.dataset.personWageVoid+'/cancel',{method:'POST',body:JSON.stringify({reason})});
           dirty=true;toast('Zložka auditovane stornovaná');await loadMonth();opts.onSaved?.()}
         catch(e){toast(e.message,true)}
