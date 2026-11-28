@@ -104,6 +104,13 @@ async def main():
         print("BID_QR_MOBILE_DOCTOR_RETURN_OK",flush=True)
 
         await admin_nav(admin,"qrTransitions")
+        # Direct URL must open the correct HR history, not reset to Dashboard.
+        await admin.reload()
+        await admin.locator("#qrAdminReload").wait_for(timeout=15000)
+        assert await admin.evaluate("location.hash")=="#qrTransitions"
+        await admin.locator(".qr-audit-summary").wait_for(timeout=12000)
+        assert int(await admin.locator(".qr-audit-summary strong").first.inner_text())>=3
+        print("BID_QR_DIRECT_LINK_AUDIT_OK",flush=True)
         approval=admin.locator("#content [data-qr-approve]").first
         await approval.wait_for(timeout=15000)
         admin.on("dialog",lambda d: asyncio.create_task(d.accept()))

@@ -9,7 +9,14 @@ async function init(){if(!token){logout();return}try{currentUser=await api('/api
   employees=await api('/api/scheduler/employees');
   document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('hidden',!['shifts','accounts'].includes(n.dataset.view)));
   view='shifts';
-}else if(['employee','manager','auditor'].includes(currentUser.role)){employees=[];const allow=currentUser.role==='employee'?['dashboard','qr','reports','requests','accounts']:['dashboard','qr','requests','accounts'];document.querySelectorAll('.nav').forEach(n=>{n.classList.toggle('hidden',!allow.includes(n.dataset.view))});view='dashboard';}else{document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('hidden',n.dataset.view==='qr'));await refreshEmployees();}navigate(view);updateStorageWarning();refreshLegalNoticeBanner()}catch(e){logout();toast(e.message,true)}}
+}else if(['employee','manager','auditor'].includes(currentUser.role)){employees=[];const allow=currentUser.role==='employee'?['dashboard','qr','reports','requests','accounts']:['dashboard','qr','requests','accounts'];document.querySelectorAll('.nav').forEach(n=>{n.classList.toggle('hidden',!allow.includes(n.dataset.view))});view='dashboard';}else{document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('hidden',n.dataset.view==='qr'));await refreshEmployees();}
+// Honour links such as /#qrTransitions after login, reload or PWA launch.
+// Only choose routes that are visible for this role, so hashes cannot bypass RBAC.
+const requested=decodeURIComponent(location.hash.slice(1));
+const target=[...document.querySelectorAll('.sidebar .nav')].find(
+ n=>n.dataset.view===requested&&!n.classList.contains('hidden'));
+if(target)view=requested;
+navigate(view);updateStorageWarning();refreshLegalNoticeBanner()}catch(e){logout();toast(e.message,true)}}
 async function refreshEmployees(){try{employees=await api('/api/employees')}catch(e){employees=[];toast(e.message,true)}}
 const choose=(id='empSelect')=>'<select id="'+id+'">'+employees.map(e=>'<option value="'+e.id+'">'+esc(e.name)+'</option>').join('')+'</select>';
 function head(title){$('#pageTitle').textContent=title;$('#breadcrumb').textContent=title.toUpperCase();document.querySelectorAll('.nav').forEach(x=>x.classList.toggle('active',x.dataset.view===view))}
