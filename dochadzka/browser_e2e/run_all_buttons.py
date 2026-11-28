@@ -54,7 +54,10 @@ async def history_test(page,views,label):
     path=["dashboard",*views]
     initial=await page.evaluate("history.length")
     for v in views:
-        await page.locator(f'.sidebar .nav[data-view="{v}"]').click(timeout=5000)
+        # Employee view is mobile: the desktop sidebar is intentionally hidden.
+        selector=(f'#mobileBottomNav [data-mobile-tab="{v}"]' if label=="employee"
+                  else f'.sidebar .nav[data-view="{v}"]')
+        await page.locator(selector).click(timeout=5000)
         await page.locator(f'.sidebar .nav[data-view="{v}"].active').wait_for(timeout=9000)
         assert await page.evaluate("location.hash")=="#"+v,f"{label} route URL mismatch {v}"
     for v in reversed(path[:-1]):
