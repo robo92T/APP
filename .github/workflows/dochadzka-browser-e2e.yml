@@ -53,10 +53,10 @@ jobs:
           exit 1
       - name: Real browser navigation and role round-trip
         run: python browser_e2e/run_browser.py
-      - name: Clickable buttons, mobile navigation, browser Back/Forward and loop audit
-        run: python browser_e2e/run_all_buttons.py
       - name: QR mobile, terminal and admin approval through real Chromium
         run: python browser_e2e/run_qr_browser.py
+      - name: Clickable buttons, mobile navigation, browser Back/Forward and loop audit
+        run: python browser_e2e/run_all_buttons.py
       - name: Print diagnostics on failure
         if: failure()
         run: tail -n 150 /tmp/bid-browser-server.log || true
