@@ -20,6 +20,7 @@ errors=[]
 inventory=[]
 actions=[]
 active_run=0
+click_context={'role':'none','view':'','button':''}
 
 def log(label,obj):
     print(label+" "+json.dumps(obj,ensure_ascii=False),flush=True)
@@ -35,7 +36,8 @@ async def login(page,user,password):
     assert await page.evaluate("location.hash")== "#dashboard","bad initial view"
 
 def trap(page,role):
-    page.on("pageerror",lambda e: errors.append({"role":role,"kind":"js","text":str(e)[:250]}))
+    page.on("pageerror",lambda e: errors.append({"role":role,"kind":"js","text":str(e)[:250],
+        "stack":str(getattr(e,"stack",""))[:750],"during":dict(click_context)}))
     page.on("response",lambda r: errors.append({"role":role,"kind":"http","text":str(r.status)+" "+r.url})
       if "/api/" in r.url and r.status>=500 else None)
     page.on("dialog",lambda d: asyncio.create_task(d.dismiss()))
@@ -109,13 +111,15 @@ def classify(item):
         return "write-skipped"
     if item["id"] in ("enableMfa","selfPdf","encryptedBackup"):
         return "sensitive-or-download-skipped"
-    if "data-field-permission" in item["attr"]:
+    if any(a in item["attr"] for a in ("data-field-permission","data-approve","data-reject",
+         "data-quick-absence","data-punch-void","data-punch-edit","data-legal-rollback",
+         "data-proposal-approve","data-proposal-reject")):
         return "write-skipped"
     if item["tag"]!="BUTTON":
         return "other"
     return "click"
 
-async def buttons(page,view,role,limit=85):
+async def buttons(page,view,role,limit=180):
     await switch(page,view,role)
     total=await page.locator("#content button:visible").count()
     descriptors=await page.locator("#content button:visible").evaluate_all("""els=>els.map((el,i)=>({
@@ -143,6 +147,7 @@ async def buttons(page,view,role,limit=85):
             if not await loc.is_enabled():
                 actions.append({"role":role,"view":view,"button":desc["text"],"result":"disabled-skipped"})
                 continue
+            click_context.update({"role":role,"view":view,"button":desc["text"]})
             before=await page.evaluate("location.hash")
             await loc.click(timeout=6500)
             await page.wait_for_timeout(230)
@@ -190,7 +195,7 @@ async def calendar_back_test(page,role):
         # The click schedules an async fetch; wait for its completed render.
         try:
             await page.wait_for_function(
-                '(expected)=>document.querySelector("#content .bid-calendar-controls strong")?.textContent.trim()===expected',
+                '(expected)=>document.querySelector("#content .bid-calendar-controls strong")?.innerText.trim()===expected',
                 arg=before,timeout=4000
             )
             log("BID_CALENDAR_PREV_NEXT_OK",{"role":role,"month_restored":before})
@@ -230,7 +235,7 @@ async def main():
           "buttons_skip_types":dict(classes),
           "failed_clicks":failures[:25],
           "runtime_errors":errors[:25],
-          "loops_detected":0,
+          "loops_detected":sum(x["kind"]=="calendar_month_loop" for x in errors),
         }
         log("BID_ALL_BUTTONS_RESULT",output)
         await browser.close()
