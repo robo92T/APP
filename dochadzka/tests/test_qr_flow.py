@@ -150,3 +150,15 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         assert last["action"]=="out"
         assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="off"
         print("BID_QR_E2E_PASS catalog+one-use+expiry+terminal+doctor+HR+mobile+QR-break+blood+service_errand+ocr+accompany")
+    # Keep the existing shared conftest database intact for unrelated HR tests.
+    from sqlalchemy import delete
+    with SessionLocal() as db:
+        for name in ("qr_challenge","qr_transition"):
+            table=Base.metadata.tables[name]
+            db.execute(delete(table).where(table.c.employee_id==employee_id))
+        for name in ("event","absence","account"):
+            table=Base.metadata.tables[name]
+            db.execute(delete(table).where(table.c.employee_id==employee_id))
+        db.execute(delete(Base.metadata.tables["employee"]).where(
+            Base.metadata.tables["employee"].c.id==employee_id))
+        db.commit()
