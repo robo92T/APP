@@ -187,7 +187,11 @@ async def calendar_back_test(page,role):
         after=await cal.locator(".bid-calendar-controls strong").inner_text()
         assert before!=after,(before,after)
         await cal.locator('[data-cal-move="-1"]').click()
-        assert (await cal.locator(".bid-calendar-controls strong").inner_text())==before
+        # The click schedules an async fetch; wait for its completed render.
+        await page.wait_for_function(
+            '(expected)=>document.querySelector("#content .bid-calendar-controls strong")?.textContent.trim()===expected',
+            arg=before,timeout=10000
+        )
         log("BID_CALENDAR_PREV_NEXT_OK",{"role":role,"month_restored":before})
 
 async def main():
