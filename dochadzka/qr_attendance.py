@@ -111,8 +111,11 @@ def install(app,Base,Employee,Event,Absence,engine,db,
             if action!="in":raise HTTPException(409,"Nie si v práci. Na nový deň použi Príchod")
             if prior and prior.action=="out" and last and prior.event_id==last.id:
                 if reason!=prior.reason:raise HTTPException(409,"Návrat musí uzatvoriť pôvodný dôvod odchodu")
-            elif reason!="work":
-                raise HTTPException(409,"Nový príchod musí mať dôvod Práca")
+            elif reason=="lunch":
+                raise HTTPException(409,"Obed možno začať iba počas práce. Pri príchode zvoľ skutočný dôvod alebo Práca")
+            # A fresh arrival can carry any real, non-lunch reason selected
+            # by the employee. It is an attendance classification, never
+            # an approved leave or automatic payroll credit.
             return last,prior
         raise HTTPException(409,"Nesprávna postupnosť prechodu")
 

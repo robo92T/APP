@@ -77,7 +77,10 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         empty_audit=c.get("/api/qr/admin/audit",headers=adm)
         assert empty_audit.status_code==200,empty_audit.text
         audit_before=empty_audit.json()["summary"]["generated"]
-        initial=issue(c,emp,"in","work")
+        # A first arrival is no longer locked to "Práca". Even if the
+        # employee selects a wage reason, issuing alone creates no pay credit.
+        initial=issue(c,emp,"in","training")
+        assert initial["reason"]=="training"
         audit_after=c.get("/api/qr/admin/audit",headers=adm).json()
         assert audit_after["summary"]["generated"]==audit_before+1
         assert audit_after["summary"]["active"]>=1
@@ -164,6 +167,12 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         last=scan(c,issue(c,emp,"out","work"),device)
         assert last["action"]=="out"
         assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="off"
+        # Verify a non-"Práca" category on a fresh ARRIVAL really creates a
+        # classified physical event, without fabricating a paid absence.
+        new_arrival=scan(c,issue(c,emp,"in","service_errand"),device)
+        assert new_arrival["accepted"] and new_arrival["reason"]=="service_errand"
+        assert not new_arrival["absence_id"]
+        assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="working"
         print("BID_QR_E2E_PASS catalog+one-use+expiry+terminal+doctor+HR+mobile+QR-break+blood+service_errand+ocr+accompany")
     # Keep the existing shared conftest database intact for unrelated HR tests.
     from sqlalchemy import delete

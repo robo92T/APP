@@ -58,13 +58,33 @@ async function employee(api){
  direction.value=off||onBreak?"in":"out";
  reason.value=selected;
  // Return from an existing off-site exit must preserve the original reason.
- if(state.open_reason||onBreak){reason.value=state.open_reason||"lunch";reason.disabled=true;}
- else if(off){reason.value="work";reason.disabled=true;}
+ const fixedReturn=Boolean(state.open_reason||onBreak);
+ const helper=document.createElement("p");
+ helper.id="qrReasonHelp";
+ helper.className="subtle";
+ reason.closest(".qr-form-grid").after(helper);
  const update=()=>{
-    if(state.open_reason||onBreak||off)return;
-    reason.disabled=false;
+   const code=reason.value;
+   // For fresh arrivals, the user must be allowed to choose a wage
+   // classification. Never force "Práca" in a disconnected UI dropdown.
+   reason.disabled=fixedReturn;
+   if(fixedReturn){
+     reason.value=state.open_reason||"lunch";
+     direction.value="in";
+     helper.textContent="Návrat musí uzavrieť otvorený odchod: "+(state.open_reason_label||"Obed")+". Dôvod nie je možné meniť až do návratu.";
+   }else if(off){
+     helper.textContent=direction.value==="in"?
+       "Vyber dôvod príchodu. Zvolená mzdová zložka sa zapíše ako dôvod QR prechodu; na uznanie mzdy je potrebné schválenie HR.":
+       "Zamestnanec je mimo pracoviska. Najprv treba zaznamenať príchod; odchod bez príchodu nebude prijatý.";
+   }else{
+     helper.textContent=direction.value==="out"?
+       (code==="lunch"?"Začínaš obednú prestávku.":"Vyber dôvod odchodu – lekár, služobne, darovanie krvi a pod."):
+       "Zamestnanec je už v práci. Ďalší príchod nie je povolený, najprv musí odísť.";
+   }
  };
+ update();
  direction.addEventListener("change",update);
+ reason.addEventListener("change",update);
  $("#qrRefresh").onclick=()=>employee(api);
  $("#qrCreate").onclick=async()=>{
     const r=reason.value,dir=direction.value;

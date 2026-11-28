@@ -87,6 +87,14 @@ async def main():
             await kiosk.locator("#qrTerminalFeedback").filter(has_text="zapísané").wait_for(timeout=15000)
             return (await kiosk.locator("#qrTerminalFeedback").inner_text())
 
+        # A freshly arriving employee must be able to select a wage reason
+        # instead of seeing a disabled "Práca" dropdown.
+        await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
+        await employee.locator("#qrReason").wait_for()
+        assert await employee.locator("#qrReason").is_enabled(), "Fresh arrival category picker is disabled"
+        await employee.locator("#qrReason").select_option("blood_donation")
+        assert await employee.locator("#qrReason").input_value()=="blood_donation"
+        print("BID_QR_FRESH_ARRIVAL_REASON_SELECTABLE_OK",flush=True)
         # Work IN. Already-seeded November demo punches end with OUT.
         item=await make_qr("work")
         assert item["action"]=="in"
