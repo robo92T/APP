@@ -20,6 +20,7 @@ results=[]
 test_absences=[]
 test_employee_id=None
 gps_original=None
+gps_snapshot_taken=False
 demo_id=None
 
 def output(tag, value):
@@ -117,12 +118,13 @@ def test_home_office(admin,employee):
     return "HO approved: admin + employee = 8:00 h, no GPS or punches"
 
 def test_gps(admin,employee):
-    global gps_original
+    global gps_original,gps_snapshot_taken
     from main import SessionLocal
     from sqlalchemy import text
     with SessionLocal() as session:
         found=session.execute(text("SELECT enabled,updated_by,updated_at FROM field_punch_permission WHERE employee_id=:employee"),{"employee":demo_id}).mappings().first()
         gps_original=dict(found) if found else None
+        gps_snapshot_taken=True
     before=get_json("/api/me/remote-status",employee)
     need(isinstance(before.get("field_punch_enabled"),bool),"missing permission field")
     status,data,_,_=req("PATCH",f"/api/admin/field-punch-permissions/{demo_id}",admin,{"enabled":True})
@@ -226,11 +228,11 @@ def cleanup():
                     session.execute(delete(t).where(t.c.employee_id==test_employee_id))
                 session.execute(delete(Employee).where(Employee.id==test_employee_id,
                     Employee.name=="Overenie BIDtest"))
-            if demo_id is not None and gps_original is not None:
+            if gps_snapshot_taken and demo_id is not None and gps_original is not None:
                 session.execute(text("UPDATE field_punch_permission SET enabled=:enabled,updated_by=:updated_by,updated_at=:updated_at WHERE employee_id=:id"),{
                   "enabled":gps_original["enabled"],"updated_by":gps_original["updated_by"],
                   "updated_at":gps_original["updated_at"],"id":demo_id})
-            elif demo_id is not None:
+            elif gps_snapshot_taken and demo_id is not None:
                 session.execute(text("DELETE FROM field_punch_permission WHERE employee_id=:id"),{"id":demo_id})
             session.commit()
         except Exception as exc:
@@ -238,7 +240,7 @@ def cleanup():
             issues.append("cleanup failed: "+str(exc)[:200])
     return {"deleted_absences":list(test_absences),
             "deleted_test_employee":test_employee_id,
-            "restored_gps_permission":demo_id is not None,
+            "restored_gps_permission":gps_snapshot_taken,
             "warnings":issues}
 
 def worker():
