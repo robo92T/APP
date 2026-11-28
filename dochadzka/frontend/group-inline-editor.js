@@ -28,29 +28,33 @@
   window.bidOpenEmployeeEditor=async function(employeeId,sourceRows,opts={}){
     const person=sourceRows.find(p=>p.employee_id===employeeId);
     if(!person)return;
-    const host=document.querySelector('#grDetail');
+    const host=document.querySelector(opts.container||'#grDetail');
     if(!host)return;
-    let month=(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
-    let selectedDay=groupReportState.mode==='day'?groupReportState.day:
-      (localDate().slice(0,7)===month?localDate():month+'-01');
+    let month=opts.month||(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
+    let selectedDay=opts.day||(opts.inline?(localDate().slice(0,7)===month?localDate():month+'-01'):
+      groupReportState.mode==='day'?groupReportState.day:(localDate().slice(0,7)===month?localDate():month+'-01'));
     let focusedField=opts.focus||'first_in',dayRows=[],activeEvents=[],activeWages=[],activeAbsences=[];
-    let dirty=false,sequence=0;
-    const close=()=>{host.innerHTML='';if(dirty&&view==='groupReport')groupReportView()};
-    host.innerHTML='<div class="gr-detail-backdrop"><div class="gr-detail-sheet gr-detail-sheet-wide" role="dialog" aria-modal="true" aria-labelledby="grDetailTitle">'
+    let dirty=false,sequence=0,availableFields=[],scrollRequested=false;
+    const close=()=>{host.innerHTML='';delete host.__bidSelectDay;if(dirty&&view==='groupReport')groupReportView()};
+    const startShell=opts.inline?'<section class="gr-detail-sheet gr-detail-sheet-inline" aria-label="Osobný mesačný výkaz">'
+      :'<div class="gr-detail-backdrop"><div class="gr-detail-sheet gr-detail-sheet-wide" role="dialog" aria-modal="true" aria-labelledby="grDetailTitle">';
+    const endShell=opts.inline?'</section>':'</div></div>';
+    host.innerHTML=startShell
       +'<div class="section-top"><div><span class="muted">OSOBNÝ DOCHÁDZKOVÝ VÝKAZ · ADMIN / HR</span><h3 id="grDetailTitle">'+esc(person.name)+'</h3>'
       +'<p>'+esc(person.personal_number)+' · '+esc(person.department||'Bez útvaru')+'</p></div>'
       +'<button id="grClose" class="secondary" type="button">✕ Zavrieť</button></div>'
       +'<div class="gr-detail-tools"><label class="field"><span>Mesiac</span><input id="grPersonMonth" type="month" value="'+esc(month)+'"></label>'
       +'<button id="grPersonPdf" type="button" class="secondary">Mesačný PDF výkaz</button></div>'
-      +'<div id="grPersonSummary" class="gr-detail-metrics"></div><p class="subtle">Klikni na ľubovoľný deň alebo bunku. Pridávanie a opravy sa ukladajú s dôvodom do auditu; uzavreté obdobia sa neupravujú.</p>'
+      +'<div id="grPersonSummary" class="gr-detail-metrics"></div><p class="subtle">Každý riadok predstavuje jeden kalendárny deň. Klikni na ľubovoľnú bunku a pridaj alebo oprav záznam v paneli pod tabuľkou. Zmeny sú auditované.</p>'
+      +'<details class="gr-personal-chooser" id="grPersonalColumnPicker"><summary>Zobrazené stĺpce (rovnaké ako v hromadnom výkaze)</summary><div id="grPersonalColumns" class="gr-columns-grid"></div></details>'
       +'<div id="grPersonalTable" class="gr-personal-scroll">Načítavam dni…</div>'
-      +'<div id="grPersonDayEditor" class="gr-day-editor"></div></div></div>';
+      +'<div id="grPersonDayEditor" class="gr-day-editor"></div>'+endShell;
     const sheet=host.querySelector('.gr-detail-sheet');
     host.querySelector('#grClose').onclick=close;
-    host.querySelector('.gr-detail-backdrop').onclick=e=>{if(e.target.classList.contains('gr-detail-backdrop'))close()};
+    if(!opts.inline)host.querySelector('.gr-detail-backdrop').onclick=e=>{if(e.target.classList.contains('gr-detail-backdrop'))close()};
     host.querySelector('#grPersonMonth').onchange=e=>{
       if(!/^\d{4}-\d{2}$/.test(e.target.value))return;
-      month=e.target.value;selectedDay=month+'-01';loadMonth();
+      month=e.target.value;selectedDay=month+'-01';opts.onMonthChange?.(month);loadMonth();
     };
     host.querySelector('#grPersonPdf').onclick=async()=>{
       const [year,num]=month.split('-');
@@ -58,7 +62,11 @@
         'dochadzka_'+person.personal_number+'_'+month+'.pdf');toast('PDF výkaz pripravený')}
       catch(e){toast(e.message,true)}
     };
-    const numberCell=(r,key)=>minutes(key)?groupReportHour(r[key],key==='saldo_min'):esc(r[key]??'—');
+    const numberCell=(r,key)=>{
+      if(minutes(key))return groupReportHour(r[key],key==='saldo_min');
+      if(key==='warnings')return Array.isArray(r[key])?(r[key].length?'⚠ '+esc(r[key].join('; ')):'✓'):esc(r[key]||'—');
+      return esc(r[key]??'—');
+    };
     function renderMonth(){
       if(!host.querySelector('.gr-detail-sheet'))return;
       const summed=key=>dayRows.reduce((n,r)=>n+Number(r[key]||0),0);
