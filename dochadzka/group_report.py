@@ -68,7 +68,7 @@ MONTH_HEADERS=[
     ("blood_donation_min","Darovanie krvi (min)"),("other_min","Iná neprítomnosť (min)"),
     ("warnings","Upozornenia")]
 def valid_period(mode, day, year,month):
-    if mode not in ("day","month"):raise HTTPException(422,"Neplatný režim")
+    if mode not in ("day","month","employee"):raise HTTPException(422,"Neplatný režim")
     if mode=="day":
         return day.year,day.month,day
     if not 2020<=year<=2100 or not 1<=month<=12:
@@ -96,7 +96,9 @@ def install(app,Employee,Event,Absence,Shift,WageComponent,Base,db,require_role)
           day:date=Query(default_factory=date.today),
           year:int=Query(default_factory=lambda:date.today().year),
           month:int=Query(default_factory=lambda:date.today().month),
-          session:Session=Depends(db)):
+          session:Session=Depends(db),employee_id:int|None=None):
+        if mode=="employee" and (employee_id is None or employee_id<=0):
+            raise HTTPException(422,"Pre osobný výkaz vyber zamestnanca")
         yy,mm,chosen=valid_period(mode,day,year,month)
         begin=date(yy,mm,1)
         finish=date(yy,mm,monthrange(yy,mm)[1])
@@ -119,7 +121,10 @@ def install(app,Employee,Event,Absence,Shift,WageComponent,Base,db,require_role)
             names={r["id"]:r["name"] for r in session.execute(select(org_table)).mappings().all()}
             for row in session.execute(select(membership_table)).mappings().all():
                 department_map[row["employee_id"]]=names.get(row["unit_id"],"")
-        employees=session.scalars(select(Employee).order_by(Employee.name)).all()
+        employee_query=select(Employee).order_by(Employee.name)
+        if mode=="employee":employee_query=employee_query.where(Employee.id==employee_id)
+        employees=session.scalars(employee_query).all()
+        if mode=="employee" and not employees:raise HTTPException(404,"Zamestnanec neexistuje")
         employee_ids=[e.id for e in employees]
         all_events=session.scalars(select(Event).where(
             Event.employee_id.in_(employee_ids),Event.at>=earliest,
@@ -240,6 +245,34 @@ def install(app,Employee,Event,Absence,Shift,WageComponent,Base,db,require_role)
             absence_list=absences_by[person.id]
             confirmed=[a for a in absence_list if a.status=="approved"]
             daily=build_rows(person,records,shifts_by[person.id],confirmed,yy,mm)
+            if mode=="employee":
+                for r in daily:
+                    selected_day=r["day"]
+                    if selected_day<person.start_date or (person.end_date and selected_day>person.end_date):
+                        continue
+                    approved_today=[a for a in confirmed if a.start<=selected_day<=a.end]
+                    labels=[ABSENCE_LABELS.get(a.kind,a.kind) for a in approved_today]
+                    wage_values,extra_work,paid_credit,wage_kind,wage_warnings=classify_day(
+                        person.id,r,approved_today)
+                    warnings=list(r["warnings"])+wage_warnings
+                    on_trip=(person.id,selected_day) in travel_dates
+                    status=", ".join(labels) if labels else wage_kind or (
+                        "Služobná cesta" if on_trip else "Odpracované" if r["worked"] else "Bez záznamu")
+                    result={**common,"date":selected_day.isoformat(),
+                        "status":status,
+                        "first_in":r["in"].astimezone(TZ).strftime("%H:%M") if r["in"] else None,
+                        "last_out":r["out"].astimezone(TZ).strftime("%H:%M") if r["out"] else None,
+                        "planned_min":r["plan"],"worked_min":r["worked"]+extra_work,
+                        "break_min":r["breaks"],"credited_min":paid_credit,
+                        "saldo_min":r["worked"]+extra_work+paid_credit-r["plan"],
+                        **wage_values,
+                        "component":wage_kind or ", ".join(labels) or (
+                            "Služobná cesta" if on_trip else "Práca" if r["worked"] else "—"),
+                        "warnings":warnings}
+                    report_rows.append(result)
+                    counts["total"]+=1
+                    counts["warning"]+=int(bool(warnings))
+                continue
             if mode=="day":
                 r=next((x for x in daily if x["day"]==target),None)
                 if r is None:continue
@@ -356,11 +389,11 @@ def install(app,Employee,Event,Absence,Shift,WageComponent,Base,db,require_role)
                 counts["warning"]+=int(warnings>0)
         # Provide totals for every shown payroll-time component, including
         # PN, OČR and paid/unpaid absences; CSV and XLSX use the same schema.
-        headers=DAY_HEADERS if mode=="day" else MONTH_HEADERS
+        headers=DAY_HEADERS if mode in ("day","employee") else MONTH_HEADERS
         numeric_keys={k for k,label in headers if k.endswith("_min") or k=="attendance_days"}
         totals={key:sum(int(r.get(key,0) or 0) for r in report_rows) for key in numeric_keys}
         return {"mode":mode,"date":target.isoformat() if mode=="day" else None,
-            "year":yy,"month":mm,"columns":[{"key":k,"label":label} for k,label in (DAY_HEADERS if mode=="day" else MONTH_HEADERS)],
+            "year":yy,"month":mm,"columns":[{"key":k,"label":label} for k,label in (DAY_HEADERS if mode in ("day","employee") else MONTH_HEADERS)],
             "rows":report_rows,"counts":counts,"totals":totals,"as_of":now.isoformat(),
             "note":"Odpracované = dokončené pípnutia + schválená pracovná klasifikácia cesty, služobného vybavovania alebo práce z domu (bez duplicít). Lekár, sprevádzanie a platené voľno dopĺňajú fond samostatne. PN, OČR a neplatené voľno sú neprítomnosti, nie odpracované hodiny. Finálne mzdové exporty ešte vyžadujú zosúladenie a HR kontrolu."}
 
