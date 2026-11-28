@@ -127,7 +127,7 @@
         +'<span>Odpracované <strong>'+groupReportHour(selectedRow?.worked_min||0)+'</strong></span>'
         +'<span>Prestávka <strong>'+groupReportHour(selectedRow?.break_min||0)+'</strong></span>'
         +'<span>Saldo <strong>'+groupReportHour(selectedRow?.saldo_min||0,true)+'</strong></span></div>'
-        +'<div class="gr-editor-block"><h4>Príchody, odchody a prestávky</h4>'
+        +'<div class="gr-editor-block gr-current-records"><h4>Aktuálne zapísané údaje</h4><h5>Príchody, odchody a prestávky</h5>'
         +(eventRows.length?'<div class="scroll"><table><thead><tr><th>Čas</th><th>Typ</th><th>Zdroj</th><th>Akcie</th></tr></thead><tbody>'
           +eventRows.map(e=>'<tr><td>'+esc(localClock(e.at).replace('T',' '))+'</td><td>'+esc(eventKinds[e.kind]||e.kind)+'</td><td>'+esc(e.origin||'—')+'</td><td>'
           +(e.kind==='void'?'Zneplatnené':'<button type="button" class="secondary mini" data-person-event-edit="'+e.id+'">Upraviť</button> <button type="button" class="secondary mini" data-person-event-void="'+e.id+'">Zneplatniť</button>')
@@ -137,8 +137,8 @@
         +'<label class="field"><span>Typ záznamu</span><select name="kind">'+options(eventKinds,eventKind(focusedField))+'</select></label>'
         +'<label class="field"><span>Dátum a čas</span><input type="datetime-local" name="occurred_at" value="'+esc(clockValue(selectedDay))+'" required></label>'
         +'<label class="field gr-reason"><span>Povinný dôvod (min. 8 znakov)</span><input name="reason" minlength="8" maxlength="400" required placeholder="Napr. zabudnutá karta, overené vedúcim"></label></div>'
-        +'<div class="actions"><button type="submit" class="primary" id="grPunchSubmit">Uložiť záznam</button><button type="button" class="secondary" id="grPunchReset">Nový záznam</button></div></form></div>'
-        +'<div class="gr-editor-block"><h4>Mzdové zložky a neprítomnosti</h4>'
+        +'<div class="actions"><button type="submit" class="primary" id="grPunchSubmit">Uložiť záznam</button><button type="button" class="secondary" id="grPunchReset">Nový záznam</button></div></form>'
+        +'<h5>Mzdové zložky</h5>'
         +(wageRows.length?'<div class="scroll"><table><thead><tr><th>Zložka</th><th>Rozsah</th><th>Poznámka</th><th>Akcia</th></tr></thead><tbody>'
           +wageRows.map(w=>'<tr><td>'+esc(payrollKinds[w.kind]||w.kind)+'</td><td>'+esc(w.mode==='all_day'?'Celý deň':w.mode==='punched'?'Podľa pípnutí':(w.starts_at?localClock(w.starts_at).slice(11):'')+' – '+(w.ends_at?localClock(w.ends_at).slice(11):''))+'</td><td>'+esc(w.note)+'</td><td><button type="button" class="secondary mini" data-person-wage-edit="'+w.id+'">Upraviť</button> <button type="button" class="secondary mini" data-person-wage-void="'+w.id+'">Stornovať</button></td></tr>').join('')
           +'</tbody></table></div>':'<p class="subtle">Bez ručne vložených mzdových zložiek v tento deň.</p>')
@@ -148,8 +148,8 @@
         +'<label class="field gr-person-time hidden"><span>Od</span><input name="starts_at" type="time" value="08:00"></label>'
         +'<label class="field gr-person-time hidden"><span>Do</span><input name="ends_at" type="time" value="12:00"></label>'
         +'<label class="field gr-reason"><span>Pracovný dôvod / poznámka (min. 8 znakov)</span><input name="note" minlength="8" maxlength="400" required placeholder="Napr. vyšetrenie u lekára, schválené HR"></label>'
-        +'</div><button type="submit" class="primary">＋ Pridať mzdovú zložku s auditom</button></form></div>'
-        +'<div class="gr-editor-block"><h4>Dovolenky, PN, OČR a ostatné neprítomnosti</h4>'
+        +'</div><button type="submit" class="primary">＋ Pridať mzdovú zložku s auditom</button></form>'
+        +'<h5>Dovolenky, PN, OČR a ostatné neprítomnosti</h5>'
         +(absenceRows.length?'<div class="scroll"><table><thead><tr><th>Typ</th><th>Od – do</th><th>Stav</th><th>Akcia</th></tr></thead><tbody>'
           +absenceRows.map(a=>'<tr><td>'+esc(absenceKinds[a.kind]||a.kind)+'</td><td>'+esc(a.start)+' – '+esc(a.end)+'</td><td>'
           +esc(a.status==='pending'?'Čaká na schválenie':a.status==='approved'?'Schválené':'Zamietnuté')+'</td><td>'
