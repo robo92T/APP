@@ -237,3 +237,39 @@ color:#355776;margin:14px 0}
 
 /* Unified QR audit: generated != scanned. Compact responsive counters. */
 .qr-audit-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 22px}.qr-audit-summary>div{border:1px solid #d5deed;border-radius:14px;padding:15px;display:flex;flex-direction:column;gap:8px}.qr-audit-summary strong{font-size:clamp(23px,3vw,34px);line-height:1;font-variant-numeric:tabular-nums}.qr-audit-summary span{font-size:13px;color:var(--muted,#61748f)}.qr-audit-summary+h4,.qr-audit-summary~h4{margin:19px 0 10px}@media(max-width:700px){.qr-audit-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Click-to-edit group report and per-employee monthly attendance. */
+.gr-table-cell-button{font:inherit;color:inherit;display:block;width:100%;height:100%;text-align:left;background:transparent;border:0;border-radius:6px;padding:4px 2px;white-space:inherit;cursor:pointer}
+.gr-table-cell-button:hover,.gr-table-cell-button:focus-visible{background:#dcecff;outline:2px solid #5390d0;outline-offset:1px}
+.gr-table-cell-button:focus-visible{position:relative;z-index:2}
+.gr-detail-sheet.gr-detail-sheet-wide{width:min(980px,100%);padding:24px;overscroll-behavior:contain}
+.gr-detail-sheet-wide .gr-detail-metrics{margin:14px 0}
+.gr-detail-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:15px 0}
+.gr-detail-tools .field{min-width:170px}
+.gr-personal-scroll{max-height:360px;overflow:auto;border:1px solid #dfe7f1;border-radius:12px}
+.gr-personal-grid{border-collapse:separate;border-spacing:0;width:100%;min-width:820px;font-size:12px}
+.gr-personal-grid th{position:sticky;top:0;background:#16365e;color:white;z-index:2;text-align:left;padding:10px}
+.gr-personal-grid td{border-bottom:1px solid #e4ecf6;padding:3px 6px}
+.gr-personal-grid tr.gr-selected-day td{background:#e5f1ff}
+.gr-personal-grid tr:hover td{background:#f1f7ff}
+.gr-personal-cell{border:0;background:transparent;color:#23486c;padding:9px 5px;text-align:left;width:100%;cursor:pointer;font:inherit;border-radius:6px;min-height:34px}
+.gr-personal-cell:hover,.gr-personal-cell:focus-visible{outline:2px solid #77a6d9;background:#d3eaff}
+.gr-day-editor{margin-top:19px;border-top:2px solid #d6e5f3;padding-top:18px}
+.gr-day-editor h3{margin:0 0 7px}
+.gr-editor-block{background:#f7faff;border:1px solid #e2ebf5;border-radius:13px;margin:15px 0;padding:16px}
+.gr-editor-block h4{margin:0 0 12px;color:#1c456f}
+.gr-editor-block form{border-top:1px solid #d9e3ef;padding-top:13px;margin-top:12px}
+.gr-editor-block .gr-reason{flex:2 1 270px}
+.gr-editor-block .form-grid{margin-bottom:10px}
+.gr-detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gr-detail-sheet-wide .scroll{overflow-x:auto}
+.gr-detail-sheet-wide .scroll table{min-width:600px}
+@media(max-width:700px){
+ .gr-detail-sheet.gr-detail-sheet-wide{padding:14px}
+ .gr-detail-sheet-wide .gr-detail-metrics{gap:6px}
+ .gr-detail-sheet-wide .gr-detail-metrics div{padding:10px}
+ .gr-detail-sheet-wide .gr-detail-metrics strong{font-size:17px}
+ .gr-editor-block{padding:10px}
+ .gr-detail-tools{align-items:stretch}
+}
