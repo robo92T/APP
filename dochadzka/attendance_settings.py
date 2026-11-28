@@ -21,7 +21,7 @@ def reason_required(session: Session) -> bool:
     value = session.execute(text(
         "SELECT require_reason FROM attendance_edit_settings WHERE id = 1"
     )).scalar_one_or_none()
-    return value is not False
+    return bool(value) if value is not None else True
 
 
 def validate_reason(session: Session, value: str | None) -> str:
