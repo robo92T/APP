@@ -82,11 +82,20 @@ async def main():
         await admin.locator('#grTable [data-gr-cell][data-gr-field="worked_min"]').first.click()
         await admin.locator("#grPersonalTable tbody tr").first.wait_for(timeout=20000)
         assert await admin.locator("#grPersonalTable tbody tr").count()>=20
-        await admin.locator("#grPersonPunchForm").wait_for(timeout=20000)
-        assert await admin.locator("#grPersonWageForm").count()==1
-        assert await admin.locator("#grPersonAbsenceForm").count()==1
+        await admin.locator("#grAddRecord").wait_for(timeout=20000)
+        assert not await admin.locator("#grPersonPunchForm").is_visible()
+        assert not await admin.locator("#grPersonWageForm").is_visible()
+        assert not await admin.locator("#grPersonAbsenceForm").is_visible()
+        await admin.locator("#grAddRecord").click()
+        await admin.locator("#grAddRecordType").select_option("wage")
+        await admin.locator("#grAddContinue").click()
+        await admin.locator("#grPersonWageForm").wait_for(timeout=20000)
+        assert not await admin.locator("#grPersonPunchForm").is_visible()
+        assert not await admin.locator("#grPersonAbsenceForm").is_visible()
+        await admin.locator("#grFormCancel").click()
+        assert not await admin.locator("#grPersonWageForm").is_visible()
         await admin.locator('#grPersonalTable [data-person-day]').first.click()
-        await admin.locator("#grPersonPunchForm").wait_for(timeout=20000)
+        await admin.locator("#grAddRecord").wait_for(timeout=20000)
         await admin.locator("#grClose").click()
         print("ADMIN_GROUP_INLINE_EDITOR_OK",flush=True)
 
@@ -130,10 +139,15 @@ async def main():
         assert await admin.locator('#adminMonthlyTable #grPersonMonth').input_value()=="2027-06"
         assert await admin.locator('#adminMonthlyTable [data-person-col="doctor_min"]').count()==1
         await admin.locator('#adminMonthlyTable .gr-personal-cell[data-person-day="2027-06-08"][data-person-field="first_in"]').click()
-        await admin.locator('#adminMonthlyTable #grPersonPunchForm').wait_for(timeout=20000)
-        assert await admin.locator('#adminMonthlyTable #grPersonWageForm').count()==1
-        assert await admin.locator('#adminMonthlyTable #grPersonAbsenceForm').count()==1
+        await admin.locator('#adminMonthlyTable #grAddRecord').wait_for(timeout=20000)
+        assert not await admin.locator('#adminMonthlyTable #grPersonPunchForm').is_visible()
         assert "2027-06-08" in await admin.locator('#adminMonthlyTable #grPersonDayEditor').inner_text()
+        await admin.locator('#adminMonthlyTable #grAddRecord').click()
+        await admin.locator('#adminMonthlyTable #grAddRecordType').select_option("punch")
+        await admin.locator('#adminMonthlyTable #grAddContinue').click()
+        await admin.locator('#adminMonthlyTable #grPersonPunchForm').wait_for(timeout=20000)
+        assert not await admin.locator('#adminMonthlyTable #grPersonWageForm').is_visible()
+        assert not await admin.locator('#adminMonthlyTable #grPersonAbsenceForm').is_visible()
         print("ADMIN_REPORT_INLINE_MONTH_TABLE_OK",flush=True)
         await admin.locator('[data-cal-day="2027-06-08"]').wait_for(timeout=20000)
         await admin.locator('[data-cal-day="2027-06-08"]').click()
