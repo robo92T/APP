@@ -42,7 +42,7 @@
     host.innerHTML=startShell
       +'<div class="section-top"><div><span class="muted">OSOBNÝ DOCHÁDZKOVÝ VÝKAZ · ADMIN / HR</span><h3 id="grDetailTitle">'+esc(person.name)+'</h3>'
       +'<p>'+esc(person.personal_number)+' · '+esc(person.department||'Bez útvaru')+'</p></div>'
-      +'<button id="grClose" class="secondary" type="button">✕ Zavrieť</button></div>'
+      +'<button id="grClose" class="secondary" type="button">'+(opts.inline?'↻ Obnoviť výkaz':'✕ Zavrieť')+'</button></div>'
       +'<div class="gr-detail-tools"><label class="field"><span>Mesiac</span><input id="grPersonMonth" type="month" value="'+esc(month)+'"></label>'
       +'<button id="grPersonPdf" type="button" class="secondary">Mesačný PDF výkaz</button></div>'
       +'<div id="grPersonSummary" class="gr-detail-metrics"></div><p class="subtle">Každý riadok predstavuje jeden kalendárny deň. Klikni na ľubovoľnú bunku a pridaj alebo oprav záznam v paneli pod tabuľkou. Zmeny sú auditované.</p>'
@@ -50,7 +50,7 @@
       +'<div id="grPersonalTable" class="gr-personal-scroll">Načítavam dni…</div>'
       +'<div id="grPersonDayEditor" class="gr-day-editor"></div>'+endShell;
     const sheet=host.querySelector('.gr-detail-sheet');
-    host.querySelector('#grClose').onclick=close;
+    host.querySelector('#grClose').onclick=opts.inline?()=>loadMonth():close;
     if(!opts.inline)host.querySelector('.gr-detail-backdrop').onclick=e=>{if(e.target.classList.contains('gr-detail-backdrop'))close()};
     host.querySelector('#grPersonMonth').onchange=e=>{
       if(!/^\d{4}-\d{2}$/.test(e.target.value))return;
