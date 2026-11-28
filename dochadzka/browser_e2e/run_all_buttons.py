@@ -58,15 +58,15 @@ async def history_test(page,views,label):
         selector=(f'#mobileBottomNav [data-mobile-tab="{v}"]' if label=="employee"
                   else f'.sidebar .nav[data-view="{v}"]')
         await page.locator(selector).click(timeout=5000)
-        await page.locator(f'.sidebar .nav[data-view="{v}"].active').wait_for(timeout=9000)
+        await page.wait_for_function("(v)=>document.querySelector('.sidebar .nav[data-view=\\"'+v+'\\"]')?.classList.contains('active')",v,timeout=9000)
         assert await page.evaluate("location.hash")=="#"+v,f"{label} route URL mismatch {v}"
     for v in reversed(path[:-1]):
         await page.go_back(wait_until="domcontentloaded",timeout=12000)
-        await page.locator(f'.sidebar .nav[data-view="{v}"].active').wait_for(timeout=9000)
+        await page.wait_for_function("(v)=>document.querySelector('.sidebar .nav[data-view=\\"'+v+'\\"]')?.classList.contains('active')",v,timeout=9000)
         assert await page.evaluate("location.hash")=="#"+v,f"{label} back loop: expected {v}"
     for v in path[1:]:
         await page.go_forward(wait_until="domcontentloaded",timeout=12000)
-        await page.locator(f'.sidebar .nav[data-view="{v}"].active').wait_for(timeout=9000)
+        await page.wait_for_function("(v)=>document.querySelector('.sidebar .nav[data-view=\\"'+v+'\\"]')?.classList.contains('active')",v,timeout=9000)
         assert await page.evaluate("location.hash")=="#"+v,f"{label} forward loop: expected {v}"
     assert await page.evaluate("history.length") <= initial+len(views)+1, f"{label} Back/Forward created a navigation loop"
     log("BID_BACK_FORWARD_OK",{"role":label,"back_steps":len(views),"forward_steps":len(views),"history_initial":initial,"history_final":await page.evaluate("history.length")})
@@ -80,14 +80,14 @@ async def mobile_menu(page,label):
     assert await page.locator('#mobileMoreList [data-mobile-menu-view="requests"]').is_visible()
     assert not await page.locator('#mobileMoreList [data-mobile-menu-view="holidays"]').is_visible() if label=="admin-mobile" else True
     await page.locator("#mobileMoreClose").click()
-    await page.locator("#mobileMoreOverlay.hidden").wait_for()
+    await page.wait_for_function("document.querySelector('#mobileMoreOverlay')?.classList.contains('hidden')")
     await page.locator("#mobileMoreToggle").click()
     await page.keyboard.press("Escape")
-    await page.locator("#mobileMoreOverlay.hidden").wait_for()
+    await page.wait_for_function("document.querySelector('#mobileMoreOverlay')?.classList.contains('hidden')")
     await page.locator("#mobileMoreToggle").click()
     await page.locator('#mobileMoreList [data-mobile-menu-view="requests"]').click()
-    await page.locator('.sidebar .nav[data-view="requests"].active').wait_for()
-    await page.locator("#mobileMoreOverlay.hidden").wait_for()
+    await page.wait_for_function("document.querySelector('.sidebar .nav[data-view=\\"requests\\"]')?.classList.contains('active')")
+    await page.wait_for_function("document.querySelector('#mobileMoreOverlay')?.classList.contains('hidden')")
     log("BID_MOBILE_MENU_OK",{"role":label,"entries":expected,"search":True,"escape":True,"close":True,"navigation":True})
 
 def classify(item):
