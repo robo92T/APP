@@ -19,7 +19,7 @@ from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, ForeignKey, Integer, String, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
-from attendance_catalog import public_catalog, QR_LABELS, QR_REASONS_SET, QR_LEGACY_REASONS, ABSENCE_LABELS
+from attendance_catalog import public_catalog, QR_LABELS, QR_REASONS_SET, QR_LEGACY_REASONS, ABSENCE_LABELS, CREDITED_ABSENCE_KINDS
 
 TZ=ZoneInfo("Europe/Bratislava")
 TTL=timedelta(seconds=30)
@@ -136,7 +136,7 @@ def install(app,Base,Employee,Event,Absence,engine,db,
                 "absence_id":t.absence_id,"status":a.status if a else t.status,
                 "payroll_kind":a.kind if a else None,
                 "payroll_label":ABSENCE_LABELS.get(a.kind,a.kind) if a else None,
-                "credited":bool(a and a.status=="approved"),
+                "credited":bool(a and a.status=="approved" and a.kind in CREDITED_ABSENCE_KINDS),
                 "note":"Schválenie mzdovej zložky je samostatný krok."}
 
     @app.get("/api/qr/catalog")
