@@ -47,7 +47,13 @@ async def main():
             await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
             await employee.locator("#qrCreate").wait_for(timeout=15000)
             if kind:
-                await employee.locator("#qrReason").select_option(kind)
+                # The employee cannot change the mandatory work/return reason
+                # while offsite; selecting an already-selected disabled select
+                # would hang Playwright, so assert the enforced value instead.
+                if await employee.locator("#qrReason").is_disabled():
+                    assert await employee.locator("#qrReason").input_value()==kind
+                else:
+                    await employee.locator("#qrReason").select_option(kind)
             async with employee.expect_response(
                 lambda r: r.url.endswith("/api/me/qr/issue") and r.request.method=="POST",
                 timeout=15000) as receipt:
