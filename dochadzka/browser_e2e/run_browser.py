@@ -110,7 +110,7 @@ async def main():
         assert await admin.locator('#adminMonthlyTable .gr-personal-grid tbody tr').count()==30
         assert await admin.locator('#adminMonthlyTable #grPersonMonth').input_value()=="2027-06"
         assert await admin.locator('#adminMonthlyTable [data-person-col="doctor_min"]').count()==1
-        await admin.locator('#adminMonthlyTable [data-person-day="2027-06-08"][data-person-field="first_in"]').click()
+        await admin.locator('#adminMonthlyTable .gr-personal-cell[data-person-day="2027-06-08"][data-person-field="first_in"]').click()
         await admin.locator('#adminMonthlyTable #grPersonPunchForm').wait_for(timeout=20000)
         assert await admin.locator('#adminMonthlyTable #grPersonWageForm').count()==1
         assert await admin.locator('#adminMonthlyTable #grPersonAbsenceForm').count()==1
