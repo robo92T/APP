@@ -109,7 +109,7 @@ async function employee(api){
 async function admin(api){
  stop();
  const ticket=sequence;
- const [catalog,rows]=await Promise.all([api("/api/qr/catalog"),api("/api/qr/admin/history?limit=150")]);
+ const [catalog,rows,audit]=await Promise.all([api("/api/qr/catalog"),api("/api/qr/admin/history?limit=150"),api("/api/qr/admin/audit?limit=150")]);
  if(ticket!==sequence)return;
  const root=$("#content");if(!root)return;
  root.innerHTML='<div class="panel"><div class="section-top"><div><h3>QR prechody a mzdové dôvody</h3>'+
@@ -119,7 +119,28 @@ async function admin(api){
  'mzdové zložky nadobúdajú účinok vo výkaze až po schválení príslušnej neprítomnosti.</div>'+
  '<p class="subtle">Kódy majú platnosť '+Number(catalog.qr_expiry_seconds)+' sekúnd. Prechod dlhší než 16 hodín '+
  'alebo cez polnoc vyžaduje samostatnú žiadosť a kontrolu HR.</p>'+
- historyTable(rows,true)+'</div>';
+ '<div class="qr-audit-summary">'+
+   '<div><strong>'+Number(audit.summary.generated)+'</strong><span>Vygenerované QR</span></div>'+
+   '<div><strong>'+Number(audit.summary.used)+'</strong><span>Úspešne naskenované QR</span></div>'+
+   '<div><strong>'+Number(audit.summary.active)+'</strong><span>Ešte platné QR</span></div>'+
+   '<div><strong>'+Number(audit.summary.expired_or_invalidated)+'</strong><span>Expirované alebo nahradené QR</span></div></div>'+
+ '<h4>Naskenované QR – dochádzkové prechody</h4>'+
+ (rows.length?historyTable(rows,true):
+    '<div class="notice">Zatiaľ nebol na tomto serveri zaznamenaný žiadny úspešne naskenovaný QR prechod. '+
+    'Automatické testy používajú oddelenú databázu a ich testovacie pípnutia sa tu nezobrazujú.</div>')+
+ '<h4>História vygenerovaných QR kódov</h4>'+
+ (audit.issued.length?
+  '<div class="scroll"><table class="qr-history-table"><thead><tr><th>Zamestnanec</th><th>Vygenerované</th>'+
+  '<th>Prechod</th><th>Dôvod</th><th>Platnosť do</th><th>Stav</th></tr></thead><tbody>'+
+  audit.issued.map(x=>'<tr><td>'+esc(x.employee_name)+'</td><td>'+esc(fmt(x.issued_at))+
+      '</td><td>'+esc(eventName(x.action))+'</td><td>'+esc(x.reason_label)+'</td>'+
+      '<td>'+esc(fmt(x.expires_at))+'</td><td>'+esc(({used:"Naskenovaný",active:"Čaká na sken",expired:"Expirovaný / nahradený"})[x.state]||x.state)+'</td></tr>').join('')+
+  '</tbody></table></div>':
+  '<div class="notice">V produkčnej databáze zatiaľ nie je žiadny vygenerovaný QR kód. '+
+  'Na vytvorenie skutočného záznamu musí zamestnanec otvoriť Nový QR prechod a vygenerovať kód. '+
+  'Až jeho úspešné skenovanie terminálom zapíše dochádzku.</div>')+
+ '<p class="subtle">Z bezpečnostných dôvodov sa v audite nezobrazujú samotné QR tokeny. '+
+ 'Zoznam obsahuje maximálne 150 najnovších záznamov, súhrn zahŕňa všetky v danej databáze.</p></div>';
  $("#qrAdminReload").onclick=()=>admin(api);
  root.querySelectorAll("[data-qr-approve],[data-qr-reject]").forEach(b=>b.onclick=async()=>{
    const id=b.dataset.qrApprove||b.dataset.qrReject,

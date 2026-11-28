@@ -72,7 +72,18 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         r=post(c,"/api/me/qr/issue",emp,{"action":"in","reason":"doctor"})
         assert r.status_code==409
 
+        # Admin can distinguish generated, unused and scanned codes.
+        assert c.get("/api/qr/admin/audit",headers=emp).status_code==403
+        empty_audit=c.get("/api/qr/admin/audit",headers=adm)
+        assert empty_audit.status_code==200,empty_audit.text
+        audit_before=empty_audit.json()["summary"]["generated"]
         initial=issue(c,emp,"in","work")
+        audit_after=c.get("/api/qr/admin/audit",headers=adm).json()
+        assert audit_after["summary"]["generated"]==audit_before+1
+        assert audit_after["summary"]["active"]>=1
+        assert audit_after["issued"][0]["state"]=="active"
+        assert "token_hash" not in str(audit_after)
+        assert "scan_payload" not in str(audit_after)
         # A new QR invalidates the previously generated unused image.
         valid=issue(c,emp,"in","work")
         assert scan(c,initial,device,409)["detail"]
@@ -80,6 +91,10 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         actual=scan(c,valid,device)
         assert actual["accepted"] and actual["action"]=="in"
         assert scan(c,valid,device,409)["detail"]  # never a duplicate punch
+        consumed_audit=c.get("/api/qr/admin/audit",headers=adm).json()
+        assert any(x["id"]==valid["challenge_id"] and x["state"]=="used"
+                   for x in consumed_audit["issued"])
+        assert consumed_audit["summary"]["used"]>=1
         assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="working"
         assert post(c,"/api/me/qr/issue",emp,{"action":"in","reason":"work"}).status_code==409
 

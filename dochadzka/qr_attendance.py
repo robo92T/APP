@@ -260,4 +260,41 @@ def install(app,Base,Employee,Event,Absence,engine,db,
         items=session.scalars(query.order_by(QRTransition.id.desc()).limit(limit)).all()
         return [serial(x,session) for x in items]
 
+    @app.get("/api/qr/admin/audit",dependencies=[Depends(require_role("admin","hr"))])
+    def admin_audit(limit:int=Query(default=100,ge=1,le=250),
+                    employee_id:Optional[int]=Query(default=None,ge=1),
+                    session:Session=Depends(db)):
+        """HR audit of generated (used and unused) codes; never return QR token/hash.
+
+        Generation is not an attendance event. Only an authenticated terminal
+        consumption creates an event and appears in admin/history.
+        """
+        from sqlalchemy import func
+        now=datetime.now(timezone.utc)
+        conditions=[QRChallenge.employee_id==employee_id] if employee_id else []
+        filter_stmt=select(QRChallenge).where(*conditions)
+        total=session.scalar(select(func.count(QRChallenge.id)).where(*conditions)) or 0
+        used=session.scalar(select(func.count(QRChallenge.id)).where(
+            *conditions,QRChallenge.consumed_at.is_not(None))) or 0
+        active=session.scalar(select(func.count(QRChallenge.id)).where(
+            *conditions,QRChallenge.consumed_at.is_(None),QRChallenge.expires_at>now)) or 0
+        items=session.scalars(filter_stmt.order_by(QRChallenge.id.desc()).limit(limit)).all()
+        def info(x):
+            p=session.get(Employee,x.employee_id)
+            was_used=x.consumed_at is not None
+            is_active=not was_used and utc(x.expires_at)>now
+            return {"id":x.id,"employee_id":x.employee_id,
+                    "employee_name":p.name if p else "Neznámy zamestnanec",
+                    "action":x.action,"reason":x.reason,
+                    "reason_label":QR_LABELS.get(x.reason,x.reason),
+                    "issued_at":utc(x.issued_at).astimezone(TZ).isoformat(),
+                    "expires_at":utc(x.expires_at).astimezone(TZ).isoformat(),
+                    "consumed_at":utc(x.consumed_at).astimezone(TZ).isoformat() if was_used else None,
+                    "device_id":x.consumed_device_id,
+                    "state":"used" if was_used else ("active" if is_active else "expired")}
+        return {"summary":{"generated":total,"used":used,
+                           "active":active,"expired_or_invalidated":max(0,total-used-active)},
+                "issued":list(map(info,items)),
+                "note":"Vygenerovanie QR nie je zápis dochádzky. Históriu pípnutí tvorí iba úspešné skenovanie na termináli."}
+
     return QRChallenge,QRTransition
