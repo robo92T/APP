@@ -440,6 +440,9 @@ install_export_profiles(app,Base,Employee,Event,Absence,Shift,engine,db,require_
 from quality_checks import install as install_quality_checks
 install_quality_checks(app,Employee,Event,Base,db,require_role)
 
+from attendance_settings import install as install_attendance_settings
+install_attendance_settings(app,Base,engine,db,require_role,audit)
+
 from event_corrections import install as install_event_corrections
 install_event_corrections(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range)
 
