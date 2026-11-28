@@ -44,7 +44,15 @@ async def main():
         print("BID_QR_KIOSK_CONFIGURED",flush=True)
 
         async def make_qr(kind):
-            await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
+            async with employee.expect_response(
+                lambda r: r.url.endswith("/api/me/qr/state")
+                          and r.request.method=="GET",
+                timeout=15000) as state_receipt:
+                await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
+            state_response=await state_receipt.value
+            assert state_response.status==200,await state_response.text()
+            fresh_state=await state_response.json()
+            print("BID_QR_EMPLOYEE_STATE",fresh_state["state"],fresh_state.get("open_reason"),flush=True)
             await employee.locator("#qrCreate").wait_for(timeout=15000)
             if kind:
                 # The employee cannot change the mandatory work/return reason
