@@ -19,7 +19,7 @@ from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, ForeignKey, Integer, String, select, update
 from sqlalchemy.orm import Mapped, Session, mapped_column
-from attendance_catalog import public_catalog, QR_LABELS, QR_REASONS_SET
+from attendance_catalog import public_catalog, QR_LABELS, QR_REASONS_SET, QR_LEGACY_REASONS, ABSENCE_LABELS
 
 TZ=ZoneInfo("Europe/Bratislava")
 TTL=timedelta(seconds=30)
@@ -96,9 +96,15 @@ def install(app,Base,Employee,Event,Absence,engine,db,
         return "off"
 
     def check_action(session,employee_id,action,reason):
-        if reason not in QR_REASONS_SET:raise HTTPException(422,"Neznámy dôvod prechodu")
         last=last_event(session,employee_id)
         prior=open_transition(session,employee_id)
+        # Allow completion of an existing legacy QR departure, but prohibit
+        # employees from generating NEW paid/unpaid variants.
+        return_legacy=(reason in QR_LEGACY_REASONS and action=="in" and
+            prior is not None and last is not None and prior.event_id==last.id
+            and prior.reason==reason)
+        if reason not in QR_REASONS_SET and not return_legacy:
+            raise HTTPException(422,"Neznámy dôvod prechodu; o platenom alebo neplatenom voľne rozhoduje HR")
         state=current_state(last)
         if state=="working":
             if action=="break_start" and reason=="lunch":return last,prior
@@ -128,6 +134,8 @@ def install(app,Base,Employee,Event,Absence,engine,db,
                 "at":utc(t.at).astimezone(TZ).isoformat(),
                 "device_id":t.device_id,"paired_with_id":t.paired_with_id,
                 "absence_id":t.absence_id,"status":a.status if a else t.status,
+                "payroll_kind":a.kind if a else None,
+                "payroll_label":ABSENCE_LABELS.get(a.kind,a.kind) if a else None,
                 "credited":bool(a and a.status=="approved"),
                 "note":"Schválenie mzdovej zložky je samostatný krok."}
 
@@ -222,7 +230,7 @@ def install(app,Base,Employee,Event,Absence,engine,db,
             transition.paired_with_id=prior.id
             elapsed=now-utc(prior.at)
             if challenge.action=="in":
-                if (prior.reason in QR_REASONS_SET-{"work","lunch"} and
+                if (prior.reason in (QR_REASONS_SET|QR_LEGACY_REASONS)-{"work","lunch"} and
                     elapsed>timedelta(0) and elapsed<=MAX_PARTIAL and
                     utc(prior.at).astimezone(TZ).date()==local_day):
                     # Only the admin can turn this pending request into payroll credit.
@@ -254,6 +262,38 @@ def install(app,Base,Employee,Event,Absence,engine,db,
         items=session.scalars(select(QRTransition).where(
              QRTransition.employee_id==employee.id).order_by(QRTransition.id.desc()).limit(limit)).all()
         return [serial(x,session) for x in items]
+
+    class QRPayrollClassification(BaseModel):
+        treatment:Literal["paid","unpaid"]
+
+    @app.post("/api/qr/admin/absences/{absence_id}/classify")
+    def classify_qr_absence(absence_id:int,data:QRPayrollClassification,
+             operator=Depends(require_role("admin","hr")),session:Session=Depends(db)):
+        """HR decides payroll treatment after QR scan, before approval.
+        Keep physical QR reason unchanged for audit and preserve past records."""
+        absence=session.get(Absence,absence_id)
+        if not absence:raise HTTPException(404,"Neprítomnosť neexistuje")
+        if absence.status!="pending":
+            raise HTTPException(409,"Klasifikovať možno iba neschválenú žiadosť")
+        if operator.employee_id==absence.employee_id:
+            raise HTTPException(403,"Vlastné mzdové zaradenie nemôžeš potvrdiť")
+        if is_closed_range(session,absence.start,absence.end):
+            raise HTTPException(409,"Mzdový mesiac je uzavretý")
+        transit=session.scalar(select(QRTransition).where(
+            QRTransition.absence_id==absence_id,QRTransition.action=="out").limit(1))
+        if not transit:
+            raise HTTPException(404,"Žiadosť nevznikla z QR odchodu")
+        if transit.reason not in ("doctor","accompany","doctor_unpaid","accompany_unpaid"):
+            raise HTTPException(422,"Platené/neplatené zaradenie je tu dostupné len pre lekára a sprevádzanie")
+        base="doctor" if transit.reason.startswith("doctor") else "accompany"
+        previous=absence.kind
+        absence.kind=base if data.treatment=="paid" else base+"_unpaid"
+        audit(session,operator.username,"qr.absence.classify",
+             f"absence={absence_id};old={previous};new={absence.kind}")
+        session.commit()
+        return {"absence_id":absence.id,"kind":absence.kind,
+                "kind_label":ABSENCE_LABELS[absence.kind],"status":absence.status,
+                "treatment":data.treatment}
 
     @app.get("/api/qr/admin/history",dependencies=[Depends(require_role("admin","hr"))])
     def admin_history(limit:int=Query(default=100,ge=1,le=250),

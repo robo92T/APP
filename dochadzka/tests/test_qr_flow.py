@@ -57,6 +57,11 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
                 "blood_donation","ocr","sick","training","paid_leave","unpaid"} <= codes
         assert {"blood_donation","service_errand"} <= {
                x["code"] for x in catalog.json()["absences"]}
+        assert {"doctor_unpaid","accompany_unpaid"} <= {
+               x["code"] for x in catalog.json()["absences"]}
+        assert not {"doctor_unpaid","accompany_unpaid"} & codes
+        assert not {"doctor_unpaid","accompany_unpaid"} & {
+               x["code"] for x in catalog.json()["employee_absences"]}
         assert c.get("/api/qr/catalog").status_code==401
         assert c.get("/api/qr/admin/history",headers=emp).status_code==403
 
@@ -67,6 +72,11 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
                 "X-Device-Key":newdev.json()["device_key"]}
 
         assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="off"
+        assert post(c,"/api/me/qr/issue",emp,
+            {"action":"in","reason":"doctor_unpaid"}).status_code==422
+        assert post(c,"/api/me/absences",emp,{
+            "kind":"doctor_unpaid","start":"2027-06-08",
+            "end":"2027-06-08","minutes":30,"note":"Test"}).status_code==422
         r=post(c,"/api/me/qr/issue",emp,{"action":"out","reason":"doctor"})
         assert r.status_code==409
         # Fresh arrival can select a reason other than the default 'work'.
@@ -160,6 +170,24 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
             row=next(a for a in c.get("/api/absences",headers=adm).json()
                      if a["id"]==outcome["absence_id"])
             assert row["kind"]==kind and row["status"]=="pending"
+            if kind=="accompany":
+                # Employee only says "accompany"; only HR may classify
+                # that completed physical exit as unpaid before approval.
+                classify_path=f"/api/qr/admin/absences/{outcome['absence_id']}/classify"
+                assert post(c,classify_path,emp,{"treatment":"unpaid"}).status_code==403
+                classified=post(c,classify_path,adm,{"treatment":"unpaid"})
+                assert classified.status_code==200,classified.text
+                assert classified.json()["kind"]=="accompany_unpaid"
+                admin_transitions=c.get("/api/qr/admin/history",headers=adm).json()
+                assert any(x["absence_id"]==outcome["absence_id"] and
+                           x["reason"]=="accompany" and x["payroll_kind"]=="accompany_unpaid"
+                           for x in admin_transitions)
+                assert c.post(f"/api/absences/{outcome['absence_id']}/approve",headers=adm).status_code==200
+                approved=c.get("/api/me/qr/history",headers=emp).json()
+                assert any(x["absence_id"]==outcome["absence_id"] and
+                           x["payroll_kind"]=="accompany_unpaid" and not x["credited"]
+                           for x in approved)
+                assert post(c,classify_path,adm,{"treatment":"paid"}).status_code==409
         # Expired QR cannot be used even if it is otherwise valid.
         expired=issue(c,emp,"out","work")
         with SessionLocal() as db:

@@ -15,7 +15,7 @@ class SelfAbsence(BaseModel):
     note: str = Field(default="",max_length=400)
 
 from attendance_catalog import ABSENCE_KINDS
-ALLOWED=ABSENCE_KINDS
+ALLOWED=ABSENCE_KINDS-{"doctor_unpaid","accompany_unpaid"}
 def install(app,Employee,Event,Absence,Shift,db,current_account,audit,require_role):
     def mine(account=Depends(current_account),session:Session=Depends(db)):
         if account.employee_id is None:raise HTTPException(403,"Účet nie je priradený zamestnancovi")

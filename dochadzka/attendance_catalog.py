@@ -34,8 +34,6 @@ QR_REASONS = (
  ("lunch","Obed / prestávka"),
  ("doctor",ABSENCE_LABELS["doctor"]),
  ("accompany",ABSENCE_LABELS["accompany"]),
- ("doctor_unpaid",ABSENCE_LABELS["doctor_unpaid"]),
- ("accompany_unpaid",ABSENCE_LABELS["accompany_unpaid"]),
  ("blood_donation",ABSENCE_LABELS["blood_donation"]),
  ("service_errand",ABSENCE_LABELS["service_errand"]),
  ("business_trip",ABSENCE_LABELS["business_trip"]),
@@ -49,8 +47,11 @@ QR_REASONS = (
  ("funeral",ABSENCE_LABELS["funeral"]),
  ("other",ABSENCE_LABELS["other"]),
 )
-QR_LABELS=dict(QR_REASONS)
-QR_REASONS_SET=frozenset(QR_LABELS)
+QR_LEGACY_REASONS=frozenset(("doctor_unpaid","accompany_unpaid"))
+# Keep historical labels while no longer offering paid/unpaid as an employee choice.
+QR_LABELS={**{code:ABSENCE_LABELS[code] for code in QR_LEGACY_REASONS},**dict(QR_REASONS)}
+QR_REASONS_SET=frozenset(dict(QR_REASONS))
+EMPLOYEE_ABSENCES=tuple((code,label) for code,label in ABSENCES if code not in QR_LEGACY_REASONS)
 CREDITED_ABSENCE_KINDS=frozenset((
  "vacation","doctor","accompany","blood_donation","service_errand",
  "business_trip","training","paid_leave","wedding","funeral"
@@ -58,6 +59,7 @@ CREDITED_ABSENCE_KINDS=frozenset((
 def public_catalog():
     return {
       "absences":[{"code":code,"label":label} for code,label in ABSENCES],
+      "employee_absences":[{"code":code,"label":label} for code,label in EMPLOYEE_ABSENCES],
       "qr_reasons":[{"code":code,"label":label,"requires_review":code not in ("work","lunch")} for code,label in QR_REASONS],
       "qr_expiry_seconds":30,
       "note":"QR zaznamená fyzický prechod. Mzdové uznanie podľa schválených neprítomností a pravidiel HR, nie podľa samotného QR.",

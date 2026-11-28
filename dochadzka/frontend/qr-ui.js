@@ -19,10 +19,15 @@ function historyTable(rows,admin=false){
  (admin?'<td>'+esc(r.employee_name)+'</td>':'')+
  '<td>'+esc(fmt(r.at))+'</td><td>'+esc(eventName(r.action))+'</td>'+
  '<td>'+esc(r.reason_label)+'</td><td>'+esc(labelStatus(r.status))+'</td>'+
- (admin?'<td>'+(r.absence_id&&r.status==="pending"&&r.action==="out"?
-    '<button type="button" class="secondary mini" data-qr-approve="'+r.absence_id+'">Schváliť</button> '+
-    '<button type="button" class="secondary mini danger" data-qr-reject="'+r.absence_id+'">Zamietnuť</button>'
-    :'—')+'</td>':'')+'</tr>').join("")||
+ (admin?'<td>'+(r.absence_id?
+    '<span>'+esc(r.payroll_label||'Nezaradené')+'</span> '+
+    (r.status==="pending"&&r.action==="out"?
+       ((["doctor","accompany","doctor_unpaid","accompany_unpaid"].includes(r.payroll_kind)?
+          '<button type="button" class="secondary mini" data-qr-classify="'+r.absence_id+'" data-treatment="'+(r.payroll_kind.endsWith("_unpaid")?"paid":"unpaid")+'">'+
+             (r.payroll_kind.endsWith("_unpaid")?"Zmeniť na platené":"Zmeniť na neplatené")+'</button> ':'')+
+         '<button type="button" class="secondary mini" data-qr-approve="'+r.absence_id+'">Schváliť</button> '+
+         '<button type="button" class="secondary mini danger" data-qr-reject="'+r.absence_id+'">Zamietnuť</button>'):
+      ''):'—')+'</td>':'')+'</tr>').join("")||
  '<tr><td colspan="'+(admin?'6':'4')+'">Zatiaľ bez QR prechodov.</td></tr>')+
  '</tbody></table></div>';
 }
@@ -37,7 +42,9 @@ async function employee(api){
    api("/api/qr/catalog"),api("/api/me/qr/state"),api("/api/me/qr/history")]);
  if(ticket!==sequence)return;
  const root=$("#content");if(!root)return;
- const options=catalog.qr_reasons.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.label)+'</option>').join("");
+ const legacyReturn=state.open_reason&&!catalog.qr_reasons.some(r=>r.code===state.open_reason)?
+     '<option value="'+esc(state.open_reason)+'">'+esc(state.open_reason_label||state.open_reason)+'</option>':"";
+ const options=catalog.qr_reasons.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.label)+'</option>').join("")+legacyReturn;
  const off=state.state==="off",onBreak=state.state==="break";
  const selected=state.open_reason||(onBreak?"lunch":"work");
  const desc=state.open_reason?"Rozpracovaná neprítomnosť: "+state.open_reason_label:
@@ -46,12 +53,12 @@ async function employee(api){
  '<p class="muted">Príchod, odchod, obed, lekár, sprevádzanie, služobne, OČR a ďalšie dôvody.</p></div></div>'+
  '<div class="notice" id="qrCurrentState">'+esc(desc)+'</div><div class="qr-form-grid">'+
  '<label class="field"><span>Smer prechodu</span><select id="qrDirection"><option value="out">Odchod</option><option value="in">Príchod / návrat</option></select></label>'+
- '<label class="field"><span>Dôvod / mzdová zložka na preverenie</span><select id="qrReason">'+options+'</select></label></div>'+
+ '<label class="field"><span>Dôvod prechodu</span><select id="qrReason">'+options+'</select></label></div>'+
  '<div class="actions"><button type="button" class="primary" id="qrCreate">Vygenerovať QR kód</button>'+
  '<button type="button" class="secondary" id="qrRefresh">Načítať stav</button></div>'+
  '<div id="qrCodeSlot" aria-live="polite"></div>'+
  '<p class="subtle">QR platí iba 30 sekúnd, na jednom schválenom termináli sa dá použiť len raz. '+
- 'Samotné zvolenie mzdovej zložky neznamená automatické schválenie nároku.</p></section>'+
+ 'Zamestnanec volí dôvod prechodu. Platený/neplatený režim lekára a sprevádzania určuje HR.</p></section>'+
  '<section class="panel"><div class="section-top"><h3>Moje QR prechody</h3><span class="muted">Posledných 25 záznamov</span></div>'+
  historyTable(history)+'</section>';
  const direction=$("#qrDirection"),reason=$("#qrReason");
@@ -162,6 +169,14 @@ async function admin(api){
  '<p class="subtle">Z bezpečnostných dôvodov sa v audite nezobrazujú samotné QR tokeny. '+
  'Zoznam obsahuje maximálne 150 najnovších záznamov, súhrn zahŕňa všetky v danej databáze.</p></div>';
  $("#qrAdminReload").onclick=()=>admin(api);
+ root.querySelectorAll("[data-qr-classify]").forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.qrClassify, treatment=b.dataset.treatment;
+    if(!confirm("Označiť túto neprítomnosť ako "+(treatment==="paid"?"platenú":"neplatenú")+"? Mzdové schválenie sa vykoná samostatne."))return;
+    b.disabled=true;
+    try{await api("/api/qr/admin/absences/"+id+"/classify",
+         {method:"POST",body:JSON.stringify({treatment})});await admin(api);}
+    catch(error){b.disabled=false;alert(error.message);}
+ });
  root.querySelectorAll("[data-qr-approve],[data-qr-reject]").forEach(b=>b.onclick=async()=>{
    const id=b.dataset.qrApprove||b.dataset.qrReject,
          decision=b.dataset.qrApprove?"approve":"reject";
