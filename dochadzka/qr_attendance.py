@@ -189,7 +189,8 @@ def install(app,Base,Employee,Event,Absence,engine,db,
         # Atomic compare-and-set: concurrent scans cannot consume one challenge twice.
         result=session.execute(update(QRChallenge).where(
              QRChallenge.id==challenge.id,QRChallenge.consumed_at.is_(None),
-             QRChallenge.expires_at>now).values(consumed_at=now,consumed_device_id=device.id))
+             QRChallenge.expires_at>now).values(consumed_at=now,consumed_device_id=device.id)
+             .execution_options(synchronize_session=False))
         if result.rowcount!=1:
             session.rollback()
             raise HTTPException(409,"QR už bol použitý alebo mu uplynula platnosť")
