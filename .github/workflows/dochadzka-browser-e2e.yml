@@ -5,6 +5,8 @@ on:
       - feature/sk-dochadzka
     paths:
       - 'dochadzka/browser_e2e/**'
+      - 'dochadzka/frontend/**'
+      - 'dochadzka/main.py'
       - '.github/workflows/dochadzka-browser-e2e.yml'
   workflow_dispatch:
 permissions:
