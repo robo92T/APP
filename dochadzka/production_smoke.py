@@ -145,7 +145,8 @@ def test_month_pdf(admin,employee):
         status,body,raw,headers=req("GET",path,token)
         need(status==200,f"{name} PDF HTTP {status}: {str(body)[:70]}")
         need(raw.startswith(b"%PDF-") and len(raw)>1000,f"{name} invalid PDF")
-        need("pdf" in headers.get("Content-Type",""),f"{name} PDF MIME error")
+        mime=headers.get("Content-Type",headers.get("content-type","")).lower()
+        need("pdf" in mime,f"{name} PDF MIME error: {mime!r}")
     return "admin and employee PDFs valid %PDF, >1 KB"
 
 def test_exports(admin,employee):
