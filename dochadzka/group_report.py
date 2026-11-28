@@ -179,7 +179,7 @@ def install(app,Employee,Event,Absence,Shift,WageComponent,Base,db,require_role)
                 if key not in values:continue
                 if absence.kind=="home_office":
                     values[key]=max(values[key],punched)
-                elif absence.kind in ("business_trip","training"):
+                elif absence.kind in ("business_trip","training","service_errand"):
                     add=min(amount,remaining)
                     values[key]+=add
                     work_add+=add;remaining-=add

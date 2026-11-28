@@ -16,9 +16,8 @@ from pydantic import BaseModel,Field
 from sqlalchemy import DateTime, Date, ForeignKey, Integer, String, UniqueConstraint, select, func
 from sqlalchemy.orm import Mapped,mapped_column,Session
 
-KINDS={"vacation","doctor","accompany","doctor_unpaid","accompany_unpaid",
-    "sick","ocr","maternity","paternity","parental","unpaid","paid_leave",
-    "business_trip","home_office","training","wedding","funeral","blood_donation","other"}
+from attendance_catalog import ABSENCE_KINDS
+KINDS=ABSENCE_KINDS
 NOTIFICATION={"ocr","sick","maternity","paternity","parental"}
 class PeriodAction(BaseModel):
     employee_id:int

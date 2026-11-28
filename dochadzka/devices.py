@@ -144,3 +144,6 @@ def install(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range
         session.commit()
         return {"accepted":True,"duplicate":False,"event_row_id":entry.id,"employee":employee.name,
                 "kind":data.kind,"time":at.astimezone(TZ).isoformat()}
+
+    # Share the existing, IP-optional per-device authentication with QR scans.
+    return authenticate

@@ -173,8 +173,8 @@ def build_rows(employee,events,shifts,absences,year,month):
     if session_start is not None:
         day=session_start.astimezone(TZ).date()
         if day in rows:rows[day]["warnings"].append("Neuzatvorený príchod")
-    credited_kinds={"vacation","doctor","accompany","paid_leave","wedding",
-        "funeral","blood_donation","training","business_trip"}
+    from attendance_catalog import CREDITED_ABSENCE_KINDS
+    credited_kinds=CREDITED_ABSENCE_KINDS
     output=[]
     for day,rec in rows.items():
         applicable=employee.start_date<=day and (employee.end_date is None or day<=employee.end_date)

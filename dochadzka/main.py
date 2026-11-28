@@ -112,7 +112,8 @@ class AbsenceCreate(BaseModel):
     end: date
     minutes: Optional[int] = Field(default=None,ge=1,le=1440)
     note: str = Field(default="",max_length=400)
-KINDS = {"vacation","doctor","accompany","doctor_unpaid","accompany_unpaid","sick","ocr","maternity","paternity","parental","unpaid","paid_leave","business_trip","home_office","training","wedding","funeral","blood_donation","other"}
+from attendance_catalog import ABSENCE_KINDS
+KINDS = ABSENCE_KINDS
 @app.get("/health")
 def health():
     # A probe must check the backing datastore, not just the Python HTTP process.
@@ -425,7 +426,7 @@ from secure_backup import install as install_secure_backup
 install_secure_backup(app,Base,db,require_role,audit)
 
 from devices import install as install_devices
-install_devices(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range)
+device_auth=install_devices(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range)
 
 from legal_monitor import install as install_legal_monitor
 get_approved_legal_rules=install_legal_monitor(app,Base,engine,db,require_role,audit)
@@ -456,6 +457,10 @@ install_aktion_workflows(app,Base,Employee,Absence,engine,db,_current_account,re
 
 from travel import install as install_travel
 TravelOrder,TravelMeal=install_travel(app,Base,Employee,Event,Absence,Shift,engine,db,require_role,audit,is_closed_range,get_approved_legal_rules)
+
+from qr_attendance import install as install_qr_attendance
+install_qr_attendance(app,Base,Employee,Event,Absence,engine,db,
+                      _current_account,require_role,device_auth,audit,is_closed_range)
 
 # Explicitly-gated fake preview dataset. No seed on any production/PostgreSQL DB.
 from demo_seed import seed_preview
