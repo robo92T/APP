@@ -92,6 +92,11 @@ async def main():
         await employee.locator('#mobileBottomNav [data-mobile-tab="qr"]').click()
         await employee.locator("#qrReason").wait_for()
         assert await employee.locator("#qrReason").is_enabled(), "Fresh arrival category picker is disabled"
+        assert await employee.locator('#qrReason option[value="doctor"]').count()==1
+        assert await employee.locator('#qrReason option[value="accompany"]').count()==1
+        assert await employee.locator('#qrReason option[value="doctor_unpaid"]').count()==0
+        assert await employee.locator('#qrReason option[value="accompany_unpaid"]').count()==0
+        print("BID_QR_SIMPLE_DOCTOR_ACCOMPANY_REASONS_OK",flush=True)
         await employee.locator("#qrReason").select_option("blood_donation")
         assert await employee.locator("#qrReason").input_value()=="blood_donation"
         print("BID_QR_FRESH_ARRIVAL_REASON_SELECTABLE_OK",flush=True)
@@ -121,6 +126,8 @@ async def main():
         print("BID_QR_DIRECT_LINK_AUDIT_OK",flush=True)
         approval=admin.locator("#content [data-qr-approve]").first
         await approval.wait_for(timeout=15000)
+        assert await admin.locator("#content [data-qr-classify]").count()>=1, "Admin HR paid/unpaid control missing"
+        print("BID_QR_ADMIN_CLASSIFICATION_VISIBLE_OK",flush=True)
         admin.on("dialog",lambda d: asyncio.create_task(d.accept()))
         await approval.click()
         await admin.locator("#content .qr-history-table").get_by_text("Schválené HR").first.wait_for(timeout=20000)
