@@ -54,6 +54,23 @@ async def main():
         for view in ADMIN_VIEWS:
             await admin_nav(admin,view)
 
+        # Inline group-report editing must open a full daily employee month view.
+        await admin_nav(admin,"groupReport")
+        await admin.locator("#grMonth").click()
+        await admin.locator("#grDate").fill("2026-11")
+        await admin.locator("#grDate").dispatch_event("change")
+        await admin.locator('#grTable [data-gr-cell][data-gr-field="worked_min"]').first.wait_for(timeout=20000)
+        await admin.locator('#grTable [data-gr-cell][data-gr-field="worked_min"]').first.click()
+        await admin.locator("#grPersonalTable tbody tr").first.wait_for(timeout=20000)
+        assert await admin.locator("#grPersonalTable tbody tr").count()>=20
+        await admin.locator("#grPersonPunchForm").wait_for(timeout=20000)
+        assert await admin.locator("#grPersonWageForm").count()==1
+        assert await admin.locator("#grPersonAbsenceForm").count()==1
+        await admin.locator('#grPersonalTable [data-person-day]').first.click()
+        await admin.locator("#grPersonPunchForm").wait_for(timeout=20000)
+        await admin.locator("#grClose").click()
+        print("ADMIN_GROUP_INLINE_EDITOR_OK",flush=True)
+
         # Verify employee UI: mobile bottom bar and calendar are touch operable.
         await employee.locator('#mobileBottomNav [data-mobile-tab="requests"]').click()
         await employee.locator("#bid-request-form").wait_for(timeout=12000)
