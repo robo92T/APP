@@ -176,43 +176,75 @@
         +'<strong id="grActiveFormTitle"></strong><button type="button" id="grFormCancel" class="secondary mini">✕ Zrušiť</button></div></div></section>';
       setReasonFormInput(wrap.querySelector('#grPersonPunchForm [name="reason"]'),mandatory,'Dôvod opravy');
       setReasonFormInput(wrap.querySelector('#grPersonWageForm [name="note"]'),mandatory,'Pracovný dôvod / poznámka');
-      // Clicking an existing arrival/departure cell selects the correct punch for audit-safe editing.
-      if(focusedField==='first_in'||focusedField==='last_out'){
-        const expected=focusedField==='first_in'?'in':'out';
-        const records=eventRows.filter(e=>e.kind===expected);
-        const record=expected==='in'?records[0]:records[records.length-1];
-        const form=wrap.querySelector('#grPersonPunchForm');
-        if(record){
-          form.elements.event_id.value=record.id;
-          form.elements.kind.value=record.kind;
-          form.elements.occurred_at.value=localClock(record.at);
-          wrap.querySelector('#grPunchSubmit').textContent='Uložiť opravu s auditom';
-        }else{
-          form.elements.kind.value=expected;
-          form.elements.occurred_at.value=selectedDay+(expected==='out'?'T16:00':'T08:00');
-        }
+      const formHost=wrap.querySelector('#grFormHost');
+      const forms={
+        punch:wrap.querySelector('#grPersonPunchForm'),
+        wage:wrap.querySelector('#grPersonWageForm'),
+        absence:wrap.querySelector('#grPersonAbsenceForm')
+      };
+      for(const form of Object.values(forms)){
+        form.classList.add('hidden');
+        formHost.appendChild(form);
       }
+      const showForm=(kind,title)=>{
+        for(const [key,form] of Object.entries(forms)){
+          form.classList.toggle('hidden',key!==kind);
+        }
+        wrap.querySelector('#grAddChoices').classList.add('hidden');
+        formHost.classList.remove('hidden');
+        wrap.querySelector('#grActiveFormTitle').textContent=title;
+        formHost.scrollIntoView({behavior:'smooth',block:'nearest'});
+      };
+      const clearPunch=()=>{
+        const form=forms.punch;
+        form.reset();form.elements.event_id.value='';
+        form.elements.kind.value=eventKind(focusedField);
+        form.elements.occurred_at.value=selectedDay+(focusedField==='last_out'?'T16:00':'T08:00');
+        wrap.querySelector('#grPunchSubmit').textContent='Pridať dochádzkový záznam';
+      };
+      const clearWage=()=>{
+        const form=forms.wage;
+        form.reset();form.elements.component_id.value='';
+        form.querySelector('[name="kind"]').value=defaultKind(focusedField);
+        form.querySelector('[name="mode"]').dispatchEvent(new Event('change'));
+        form.querySelector('button[type="submit"]').textContent='Pridať mzdovú zložku';
+      };
+      const clearAbsence=()=>{forms.absence.reset();forms.absence.elements.start.value=selectedDay;forms.absence.elements.end.value=selectedDay;};
+      wrap.querySelector('#grAddRecord').onclick=()=>{
+        formHost.classList.add('hidden');
+        const chooser=wrap.querySelector('#grAddChoices');
+        chooser.classList.toggle('hidden');
+        if(!chooser.classList.contains('hidden'))wrap.querySelector('#grAddRecordType').focus();
+      };
+      wrap.querySelector('#grAddContinue').onclick=()=>{
+        const kind=wrap.querySelector('#grAddRecordType').value;
+        if(kind==='punch'){clearPunch();showForm('punch','Nový príchod, odchod alebo prestávka')}
+        else if(kind==='wage'){clearWage();showForm('wage','Nová mzdová zložka')}
+        else{clearAbsence();showForm('absence','Nová neprítomnosť')}
+      };
+      wrap.querySelector('#grFormCancel').onclick=()=>{
+        formHost.classList.add('hidden');
+        wrap.querySelector('#grAddChoices').classList.add('hidden');
+      };
       if(scrollRequested){
         scrollRequested=false;
         wrap.scrollIntoView({behavior:'smooth',block:'nearest'});
       }
-      wrap.querySelector('#grAddPunch').onclick=()=>wrap.querySelector('#grPersonPunchForm [name=occurred_at]').focus();
-      wrap.querySelector('#grAddWage').onclick=()=>wrap.querySelector('#grPersonWageForm [name=kind]').focus();
-      wrap.querySelector('#grAddAbsence').onclick=()=>wrap.querySelector('#grPersonAbsenceForm [name=kind]').focus();
-      wrap.querySelector('#grPunchReset').onclick=()=>{
-        const form=wrap.querySelector('#grPersonPunchForm');form.reset();form.elements.event_id.value='';
-        form.elements.occurred_at.value=clockValue(selectedDay);
-        wrap.querySelector('#grPunchSubmit').textContent='＋ Pridať s auditom';
-      };
+      wrap.querySelector('#grPunchReset').onclick=()=>{clearPunch();showForm('punch','Nový dochádzkový záznam')};
+      if(focusedField==='add'){
+        wrap.querySelector('#grAddRecord').click();
+      }
       wrap.querySelector('#grPersonWageForm [name=mode]').onchange=e=>wrap.querySelectorAll('.gr-person-time')
         .forEach(el=>el.classList.toggle('hidden',e.target.value!=='time_range'));
       wrap.querySelectorAll('[data-person-event-edit]').forEach(btn=>btn.onclick=()=>{
         const ev=eventRows.find(e=>e.id===Number(btn.dataset.personEventEdit));if(!ev)return;
-        const form=wrap.querySelector('#grPersonPunchForm');
+        clearPunch();
+        const form=forms.punch;
         form.elements.event_id.value=ev.id;form.elements.kind.value=ev.kind;
         form.elements.occurred_at.value=localClock(ev.at);
-        wrap.querySelector('#grPunchSubmit').textContent='Uložiť opravu s auditom';
-        form.elements.reason.focus();
+        wrap.querySelector('#grPunchSubmit').textContent='Uložiť opravený záznam';
+        showForm('punch','Upraviť '+(eventKinds[ev.kind]||ev.kind));
+        form.elements.occurred_at.focus();
       });
       wrap.querySelectorAll('[data-person-event-void]').forEach(btn=>btn.onclick=async()=>{
         if(!confirm('Naozaj zneplatniť tento dochádzkový záznam?'))return;
@@ -226,6 +258,20 @@
         try{const changes=await api('/api/corrections/history/'+btn.dataset.personEventHistory);
           alert(changes.map(x=>x.action+' · '+x.actor+' · '+(x.reason||'Bez poznámky')+' · '+String(x.at).slice(0,19)).join('\n')||'Bez histórie')}
         catch(e){toast(e.message,true)}
+      });
+      wrap.querySelectorAll('[data-person-wage-edit]').forEach(btn=>btn.onclick=()=>{
+        const existing=wageRows.find(w=>w.id===Number(btn.dataset.personWageEdit));if(!existing)return;
+        clearWage();
+        const form=forms.wage;
+        form.elements.component_id.value=existing.id;
+        form.elements.kind.value=existing.kind;form.elements.mode.value=existing.mode;
+        form.elements.note.value=existing.note||'';
+        if(existing.starts_at)form.elements.starts_at.value=localClock(existing.starts_at).slice(11);
+        if(existing.ends_at)form.elements.ends_at.value=localClock(existing.ends_at).slice(11);
+        form.querySelector('[name="mode"]').dispatchEvent(new Event('change'));
+        form.querySelector('button[type="submit"]').textContent='Uložiť opravu mzdovej zložky';
+        showForm('wage','Upraviť mzdovú zložku');
+        form.elements.kind.focus();
       });
       wrap.querySelectorAll('[data-person-wage-void]').forEach(btn=>btn.onclick=async()=>{
         if(!confirm('Stornovať mzdovú zložku?'))return;
@@ -269,13 +315,15 @@
       wrap.querySelector('#grPersonWageForm').onsubmit=async e=>{
         e.preventDefault();
         const p=Object.fromEntries(new FormData(e.target));p.employee_id=employeeId;p.day=selectedDay;
+        const editId=p.component_id;delete p.component_id;
         if(p.mode==='time_range'){
           const start=new Date(selectedDay+'T'+p.starts_at),end=new Date(selectedDay+'T'+p.ends_at);
           if(!(start<end))return toast('Koniec musí byť po začiatku',true);
           p.starts_at=start.toISOString();p.ends_at=end.toISOString();
         }else{p.starts_at=null;p.ends_at=null}
-        try{await api('/api/wage-components',{method:'POST',body:JSON.stringify(p)});
-          dirty=true;toast('Mzdová zložka doplnená');await loadMonth();opts.onSaved?.()}
+        try{await api(editId?'/api/wage-components/'+editId+'/replace':'/api/wage-components',
+            {method:'POST',body:JSON.stringify(p)});
+          dirty=true;toast(editId?'Mzdová zložka upravená':'Mzdová zložka doplnená');await loadMonth();opts.onSaved?.()}
         catch(error){toast(error.message,true)}
       };
     }
