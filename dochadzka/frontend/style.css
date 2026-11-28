@@ -273,3 +273,31 @@ color:#355776;margin:14px 0}
  .gr-editor-block{padding:10px}
  .gr-detail-tools{align-items:stretch}
 }
+
+
+/* Reports: employee's full month in rows, editable under the existing calendar. */
+.bid-admin-monthly-grid{margin:22px 0 18px;min-width:0}
+.gr-detail-sheet.gr-detail-sheet-inline{height:auto;max-height:none;overflow:visible;width:100%;max-width:100%;
+  box-shadow:none;border:1px solid #dfe7f1;border-radius:16px;padding:20px;background:#fff}
+.gr-detail-sheet-inline h3{margin:4px 0 8px}
+.gr-detail-sheet-inline .gr-detail-metrics{max-width:700px}
+.gr-detail-sheet-inline .gr-personal-scroll{max-height:520px;overflow:auto;scrollbar-color:#a6bfd8 #eff5fc}
+.gr-detail-sheet-inline .gr-personal-grid{min-width:1450px}
+.gr-detail-sheet-inline .gr-personal-grid td{min-width:82px;white-space:nowrap}
+.gr-detail-sheet-inline .gr-personal-grid th{font-size:11px;white-space:nowrap}
+.gr-detail-sheet-inline .gr-personal-grid th:first-child,
+.gr-detail-sheet-inline .gr-personal-grid td:first-child{position:sticky;left:0;z-index:3;min-width:80px;background:#f7fbff;box-shadow:2px 0 6px #19345218}
+.gr-detail-sheet-inline .gr-personal-grid th:first-child{z-index:5;background:#16365e}
+.gr-detail-sheet-inline .gr-personal-grid tr.gr-selected-day td:first-child{background:#e5f1ff}
+.gr-detail-sheet-inline .gr-personal-cell{white-space:nowrap}
+.gr-personal-chooser{border:1px solid #d7e5f3;border-radius:10px;background:#f7fbff;padding:11px 15px;margin-bottom:12px}
+.gr-personal-chooser>summary{cursor:pointer;font-weight:700;color:#21476b}
+.gr-personal-chooser .gr-columns-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;margin:12px 0}
+.gr-personal-chooser .gr-columns-grid label{font-size:12px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.gr-detail-sheet-inline .gr-day-editor{border:1px solid #d4e4f6;border-radius:13px;background:#fcfdff;padding:16px;margin-top:18px}
+@media(max-width:700px){
+ .gr-detail-sheet.gr-detail-sheet-inline{padding:10px}
+ .gr-detail-sheet-inline .gr-personal-scroll{max-height:460px}
+ .gr-detail-sheet-inline .gr-personal-grid td{min-width:78px}
+ .gr-personal-chooser .gr-columns-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
