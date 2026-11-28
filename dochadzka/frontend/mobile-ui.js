@@ -4,8 +4,9 @@
   const $=selector=>document.querySelector(selector);
   const dock=$('#mobileBottomNav'),overlay=$('#mobileMoreOverlay'),list=$('#mobileMoreList'),search=$('#mobileMoreSearch');
   if(!dock||!overlay||!list)return;
-  const title={dashboard:'Prehľad',organization:'Organizácia',employees:'Zamestnanci',requests:'Žiadosti',shifts:'Rozpis zmien',travel:'Služobné cesty',meals:'Stravovanie',approvalCenter:'Kontrola',groupReport:'Hromadný výkaz',reports:'Výkazy',corrections:'Opravy záznamov',quality:'Kontrola údajov',payroll:'Uzávierka',exports:'Exporty',legal:'Zákonné nároky',legalMonitor:'Legislatíva',holidays:'Sviatky SR',terminal:'Terminály',accounts:'Môj účet'};
+  const title={qr:'QR prechod',qrTransitions:'QR prechody',dashboard:'Prehľad',organization:'Organizácia',employees:'Zamestnanci',requests:'Žiadosti',shifts:'Rozpis zmien',travel:'Služobné cesty',meals:'Stravovanie',approvalCenter:'Kontrola',groupReport:'Hromadný výkaz',reports:'Výkazy',corrections:'Opravy záznamov',quality:'Kontrola údajov',payroll:'Uzávierka',exports:'Exporty',legal:'Zákonné nároky',legalMonitor:'Legislatíva',holidays:'Sviatky SR',terminal:'Terminály',accounts:'Môj účet'};
   const icons={
+    qr:'<rect x="4" y="4" width="6" height="6"/><path d="M14 4h6v6h-6zM4 14h6v6H4zM15 15h2m3 0v5h-5"/>',
     dashboard:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
     employees:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2"/><path d="M16 6a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
     requests:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-12 5 3 3 5-5"/>',
@@ -33,7 +34,7 @@
   }
   function render(){
     const links=allLinks().map(el=>el.dataset.view);
-    const chosen=(links.includes('employees')?['dashboard','employees','requests','reports','shifts','accounts']:['dashboard','reports','requests','accounts']).filter(k=>links.includes(k)).slice(0,4);
+    const chosen=(links.includes('employees')?['dashboard','employees','requests','reports','shifts','accounts']:['dashboard','qr','requests','reports','accounts']).filter(k=>links.includes(k)).slice(0,4);
     const keys=chosen.join(',');
     const selected=current();
     if(keys!==lastKeys||!dock.children.length){

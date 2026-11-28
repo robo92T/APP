@@ -1,0 +1,130 @@
+/* BID QR transition UI: shared employee mobile / desktop and admin HR review. */
+(()=>{
+"use strict";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=q=>document.querySelector(q);
+let timer=null,sequence=0;
+function stop(){if(timer){clearInterval(timer);timer=null;}sequence++;}
+function fmt(ts){try{return new Date(ts).toLocaleString("sk-SK",{dateStyle:"short",timeStyle:"short"})}catch{return String(ts)}}
+function labelStatus(s){return {pending:"Čaká na schválenie",approved:"Schválené HR",
+ rejected:"Zamietnuté HR",open:"Odchod je otvorený",returned:"Návrat zaznamenaný",
+ recorded:"Zaznamenané",needs_request:"Doplniť riadnu žiadosť"}[s]||s}
+function eventName(a){return {in:"Príchod / návrat",out:"Odchod",break_start:"Odchod na obed",break_end:"Návrat z obeda"}[a]||a}
+function historyTable(rows,admin=false){
+ return '<div class="scroll"><table class="qr-history-table"><thead><tr>'+
+ (admin?'<th>Zamestnanec</th>':'')+
+ '<th>Čas</th><th>Prechod</th><th>Dôvod</th><th>Stav</th>'+
+ (admin?'<th>Schválenie</th>':'')+'</tr></thead><tbody>'+
+ (rows.map(r=>'<tr>'+
+ (admin?'<td>'+esc(r.employee_name)+'</td>':'')+
+ '<td>'+esc(fmt(r.at))+'</td><td>'+esc(eventName(r.action))+'</td>'+
+ '<td>'+esc(r.reason_label)+'</td><td>'+esc(labelStatus(r.status))+'</td>'+
+ (admin?'<td>'+(r.absence_id&&r.status==="pending"&&r.action==="out"?
+    '<button type="button" class="secondary mini" data-qr-approve="'+r.absence_id+'">Schváliť</button> '+
+    '<button type="button" class="secondary mini danger" data-qr-reject="'+r.absence_id+'">Zamietnuť</button>'
+    :'—')+'</td>':'')+'</tr>').join("")||
+ '<tr><td colspan="'+(admin?'6':'4')+'">Zatiaľ bez QR prechodov.</td></tr>')+
+ '</tbody></table></div>';
+}
+async function employee(api){
+ stop();
+ const ticket=sequence;
+ const [catalog,state,history]=await Promise.all([
+   api("/api/qr/catalog"),api("/api/me/qr/state"),api("/api/me/qr/history")]);
+ if(ticket!==sequence)return;
+ const root=$("#content");if(!root)return;
+ const options=catalog.qr_reasons.map(r=>'<option value="'+esc(r.code)+'">'+esc(r.label)+'</option>').join("");
+ const off=state.state==="off",onBreak=state.state==="break";
+ const selected=state.open_reason||(onBreak?"lunch":"work");
+ const desc=state.open_reason?"Rozpracovaná neprítomnosť: "+state.open_reason_label:
+  (off?"Mimo pracoviska – pripravený príchod":onBreak?"Otvorená prestávka – pripravený návrat":"V práci – pripravený odchod");
+ root.innerHTML='<section class="panel qr-employee-panel" id="qrPanel"><div class="section-top"><div><h3>Nový prechod · jednorazový QR</h3>'+
+ '<p class="muted">Príchod, odchod, obed, lekár, sprevádzanie, služobne, OČR a ďalšie dôvody.</p></div></div>'+
+ '<div class="notice" id="qrCurrentState">'+esc(desc)+'</div><div class="qr-form-grid">'+
+ '<label class="field"><span>Smer prechodu</span><select id="qrDirection"><option value="out">Odchod</option><option value="in">Príchod / návrat</option></select></label>'+
+ '<label class="field"><span>Dôvod / mzdová zložka na preverenie</span><select id="qrReason">'+options+'</select></label></div>'+
+ '<div class="actions"><button type="button" class="primary" id="qrCreate">Vygenerovať QR kód</button>'+
+ '<button type="button" class="secondary" id="qrRefresh">Načítať stav</button></div>'+
+ '<div id="qrCodeSlot" aria-live="polite"></div>'+
+ '<p class="subtle">QR platí iba 30 sekúnd, na jednom schválenom termináli sa dá použiť len raz. '+
+ 'Samotné zvolenie mzdovej zložky neznamená automatické schválenie nároku.</p></section>'+
+ '<section class="panel"><div class="section-top"><h3>Moje QR prechody</h3><span class="muted">Posledných 25 záznamov</span></div>'+
+ historyTable(history)+'</section>';
+ const direction=$("#qrDirection"),reason=$("#qrReason");
+ direction.value=off||onBreak?"in":"out";
+ reason.value=selected;
+ // Return from an existing off-site exit must preserve the original reason.
+ if(state.open_reason||onBreak){reason.value=state.open_reason||"lunch";reason.disabled=true;}
+ else if(off){reason.value="work";reason.disabled=true;}
+ const update=()=>{
+    if(state.open_reason||onBreak||off)return;
+    reason.disabled=false;
+ };
+ direction.addEventListener("change",update);
+ $("#qrRefresh").onclick=()=>employee(api);
+ $("#qrCreate").onclick=async()=>{
+    const r=reason.value,dir=direction.value;
+    let action=dir;
+    if(r==="lunch")action=dir==="out"?"break_start":"break_end";
+    const submit=$("#qrCreate"),slot=$("#qrCodeSlot");
+    submit.disabled=true;
+    try{
+       const response=await api("/api/me/qr/issue",{method:"POST",
+          body:JSON.stringify({action,reason:r})});
+       if(ticket!==sequence)return;
+       const deadline=new Date(response.expires_at).getTime();
+       slot.innerHTML='<div class="qr-image-box"><div class="qr-image-frame"><img alt="Jednorazový QR kód pre čítačku BID" id="qrCodeImage"></div>'+
+          '<strong>'+esc(eventName(action))+' – '+esc(response.reason_label)+'</strong>'+
+          '<p id="qrExpiry" aria-live="polite">Platí 30 sekúnd</p>'+
+          '<p class="subtle">Prilož mobil ku QR čítačke pri vstupe. Zápis nastane až po skenovaní.</p></div>';
+       $("#qrCodeImage").src=response.image_data_url;
+       if(timer)clearInterval(timer);
+       let checking=false,lastPoll=0;
+       timer=setInterval(async()=>{
+           if(ticket!==sequence||!$("#qrCodeSlot")){stop();return;}
+           const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+           const counter=$("#qrExpiry");
+           if(counter)counter.textContent=remaining>0?"QR platí ešte "+remaining+" s":"QR vypršal – vytvor nový";
+           if(remaining===0){if(timer)clearInterval(timer);timer=null;return;}
+           if(checking||Date.now()-lastPoll<2700)return;
+           checking=true;lastPoll=Date.now();
+           try{
+             const newState=await api("/api/me/qr/state");
+             if(ticket!==sequence)return;
+             if(newState.last_event?.at && (!state.last_event||newState.last_event.at!==state.last_event.at)){
+               if(timer)clearInterval(timer);timer=null;
+               slot.innerHTML='<div class="notice">✓ QR bol naskenovaný a prechod je v dochádzke zaznamenaný.</div>';
+               setTimeout(()=>{if(ticket===sequence&&$("#qrPanel"))employee(api)},1200);
+             }
+           }catch{}finally{checking=false;}
+       },1000);
+    }catch(error){slot.textContent="QR sa nedá vytvoriť: "+error.message;}
+    finally{if(ticket===sequence&&$("#qrCreate"))$("#qrCreate").disabled=false;}
+ };
+}
+async function admin(api){
+ stop();
+ const ticket=sequence;
+ const [catalog,rows]=await Promise.all([api("/api/qr/catalog"),api("/api/qr/admin/history?limit=150")]);
+ if(ticket!==sequence)return;
+ const root=$("#content");if(!root)return;
+ root.innerHTML='<div class="panel"><div class="section-top"><div><h3>QR prechody a mzdové dôvody</h3>'+
+ '<p class="muted">Jeden zoznam pre administráciu, zamestnanca, čítačku a dochádzkovú databázu.</p></div>'+
+ '<button type="button" class="secondary" id="qrAdminReload">Obnoviť</button></div>'+
+ '<div class="notice">Fyzické QR pípnutie sa zaznamená okamžite. Sprevádzanie, lekár, darovanie krvi, služobné dôvody a iné '+
+ 'mzdové zložky nadobúdajú účinok vo výkaze až po schválení príslušnej neprítomnosti.</div>'+
+ '<p class="subtle">Kódy majú platnosť '+Number(catalog.qr_expiry_seconds)+' sekúnd. Prechod dlhší než 16 hodín '+
+ 'alebo cez polnoc vyžaduje samostatnú žiadosť a kontrolu HR.</p>'+
+ historyTable(rows,true)+'</div>';
+ $("#qrAdminReload").onclick=()=>admin(api);
+ root.querySelectorAll("[data-qr-approve],[data-qr-reject]").forEach(b=>b.onclick=async()=>{
+   const id=b.dataset.qrApprove||b.dataset.qrReject,
+         decision=b.dataset.qrApprove?"approve":"reject";
+   if(!confirm((decision==="approve"?"Schváliť":"Zamietnuť")+" túto mzdovú neprítomnosť č. "+id+"?"))return;
+   b.disabled=true;
+   try{await api("/api/absences/"+id+"/"+decision,{method:"POST"});await admin(api);}
+   catch(error){b.disabled=false;alert(error.message);}
+ });
+}
+window.BIDQR={employee,admin,stop};
+})();

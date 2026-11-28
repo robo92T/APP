@@ -231,3 +231,6 @@ color:#355776;margin:14px 0}
 .pwa-install-close{position:absolute;top:17px;right:17px;min-width:40px}
 @media(max-width:700px){.pwa-install-panel{padding:21px 17px;border-radius:15px}
  .header-right [data-install-app]{font-size:11px;padding:7px 10px}}
+
+/* Short-lived employee QR token & HR movement review. */
+.qr-employee-panel{max-width:780px}.qr-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}.qr-image-box{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:22px;border:1px solid #d5deed;border-radius:20px;margin-top:18px;background:#f6f9ff;color:#152842}.qr-image-frame{background:white;border-radius:16px;padding:14px;max-width:100%;box-shadow:0 10px 24px #1127471a}.qr-image-frame img{display:block;width:min(280px,65vw);height:auto;max-width:100%;image-rendering:pixelated}.qr-history-table{min-width:650px}@media(max-width:650px){.qr-form-grid{grid-template-columns:1fr}.qr-image-frame img{width:min(270px,67vw)}}
