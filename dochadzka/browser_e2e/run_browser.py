@@ -105,6 +105,17 @@ async def main():
         await admin.locator("#empSelect").select_option(label="Filip Ukážkový")
         await admin.locator("#reportFrom").fill("2027-06-01")
         await admin.locator("#reportFrom").dispatch_event("change")
+        # Desktop Reports keeps the calendar and adds a full editable month-by-day table underneath.
+        await admin.locator('#adminMonthlyTable .gr-personal-grid tbody tr').first.wait_for(timeout=20000)
+        assert await admin.locator('#adminMonthlyTable .gr-personal-grid tbody tr').count()==30
+        assert await admin.locator('#adminMonthlyTable #grPersonMonth').input_value()=="2027-06"
+        assert await admin.locator('#adminMonthlyTable [data-person-col="doctor_min"]').count()==1
+        await admin.locator('#adminMonthlyTable [data-person-day="2027-06-08"][data-person-field="first_in"]').click()
+        await admin.locator('#adminMonthlyTable #grPersonPunchForm').wait_for(timeout=20000)
+        assert await admin.locator('#adminMonthlyTable #grPersonWageForm').count()==1
+        assert await admin.locator('#adminMonthlyTable #grPersonAbsenceForm').count()==1
+        assert "2027-06-08" in await admin.locator('#adminMonthlyTable #grPersonDayEditor').inner_text()
+        print("ADMIN_REPORT_INLINE_MONTH_TABLE_OK",flush=True)
         await admin.locator('[data-cal-day="2027-06-08"]').wait_for(timeout=20000)
         await admin.locator('[data-cal-day="2027-06-08"]').click()
         assert "jún" in (await admin.locator("#bid-admin-day").inner_text()).lower()
