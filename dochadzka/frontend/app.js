@@ -340,17 +340,49 @@ $('#shiftPreset').onchange=()=>{
 $('#shiftForm').onsubmit=async ev=>{ev.preventDefault();const p=Object.fromEntries(new FormData(ev.target));p.employee_id=Number($('#empSelect').value);p.planned_minutes=Number(p.planned_minutes);if(!p.preset)delete p.preset;try{await api('/api/shifts',{method:'POST',body:JSON.stringify(p)});toast('Zmena uložená');shifts()}catch(e){toast(e.message,true)}};
 $('#cycleForm').onsubmit=async ev=>{ev.preventDefault();const p=Object.fromEntries(new FormData(ev.target));p.employee_id=Number($('#cycleEmployee').value);p.offset=Number(p.offset);p.day_minutes=Number(p.day_minutes);p.night_minutes=Number(p.night_minutes);p.overwrite=ev.target.querySelector('[name="overwrite"]').checked;if(p.overwrite&&!confirm('Prepísať existujúce zmeny v období?'))return;try{const result=await api('/api/shifts/generate-cycle',{method:'POST',body:JSON.stringify(p)});toast('Vygenerované zmeny: '+result.created_or_updated);shifts()}catch(e){toast(e.message,true)}};
 }
-async function reports(){if(currentUser?.role==='employee')return window.BIDEmployeeCalendar.attendance();$('#content').innerHTML='<div class="panel"><h3>Výkazy a zostatky</h3><div class="toolbar"><label class="field"><span>Zamestnanec</span>'+choose()+'</label><label class="field"><span>Od</span><input id="reportFrom" type="date" value="'+monthStart()+'"></label><label class="field"><span>Do</span><input id="reportTo" type="date" value="'+localDate()+'"></label><button class="primary" id="loadReport">Zobraziť</button></div><div id="adminCalendar" class="bid-admin-calendar" aria-label="Kalendár vybraného zamestnanca"></div><div id="reportResult" class="muted">Vyber zamestnanca a obdobie.</div></div>';$('#loadReport').onclick=async()=>{try{const id=$('#empSelect').value,start=$('#reportFrom').value,end=$('#reportTo').value;const t=await api('/api/timesheet/'+id+'?start='+start+'&end='+end),b=await api('/api/balances/'+id+'/'+new Date(start).getFullYear()),saldo=await api('/api/saldo/'+id+'?start='+start+'&end='+end);$('#reportResult').innerHTML='<div class="notice">Saldo za zvolené obdobie: <strong>'+ (saldo.totals.saldo_minutes<0?'-':'+')+fmt(saldo.totals.saldo_minutes) +'</strong> | plán '+fmt(saldo.totals.planned_minutes)+' | započítané voľno '+fmt(saldo.totals.credited_minutes)+'</div><div class="stats"><div class="stat"><small>Odpracované vrátane schváleného HO</small><div class="value">'+fmt(saldo.totals.worked_minutes)+'</div></div><div class="stat"><small>Dovolenka čerpaná</small><div class="value">'+fmt(b.vacation.used_minutes)+'</div></div><div class="stat"><small>Lekár čerpaný</small><div class="value">'+fmt(b.doctor.used_minutes)+'</div></div><div class="stat"><small>Sprevádzanie čerpané</small><div class="value">'+fmt(b.accompany.used_minutes)+'</div></div></div><div class="scroll"><table><thead><tr><th>Príchod</th><th>Odchod</th><th>Hrubý čas</th><th>Prestávka</th><th>Odpracované</th></tr></thead><tbody>'+t.pairs.map(x=>'<tr><td>'+esc(x.in)+'</td><td>'+esc(x.out)+'</td><td>'+fmt(x.gross_minutes)+'</td><td>'+fmt(x.break_minutes)+'</td><td>'+fmt(x.net_minutes)+'</td></tr>').join('')+'</tbody></table></div><p class="muted">'+t.warnings.map(esc).join(' · ')+'</p><p class="subtle">Referenčný ročný nárok na dovolenku: '+fmt(b.vacation.illustrative_full_year_minutes)+' – vyžaduje potvrdenie HR.</p>'}catch(e){toast(e.message,true)}}
+async function reports(){if(currentUser?.role==='employee')return window.BIDEmployeeCalendar.attendance();$('#content').innerHTML='<div class="panel"><h3>Výkazy a zostatky</h3><div class="toolbar"><label class="field"><span>Zamestnanec</span>'+choose()+'</label><label class="field"><span>Od</span><input id="reportFrom" type="date" value="'+monthStart()+'"></label><label class="field"><span>Do</span><input id="reportTo" type="date" value="'+localDate()+'"></label><button class="primary" id="loadReport">Zobraziť</button></div><div id="adminCalendar" class="bid-admin-calendar" aria-label="Kalendár vybraného zamestnanca"></div><div id="adminMonthlyTable" class="bid-admin-monthly-grid" aria-label="Mesačná tabuľka dochádzky zamestnanca"></div><div id="reportResult" class="muted">Vyber zamestnanca a obdobie.</div></div>';$('#loadReport').onclick=async()=>{try{const id=$('#empSelect').value,start=$('#reportFrom').value,end=$('#reportTo').value;const t=await api('/api/timesheet/'+id+'?start='+start+'&end='+end),b=await api('/api/balances/'+id+'/'+new Date(start).getFullYear()),saldo=await api('/api/saldo/'+id+'?start='+start+'&end='+end);$('#reportResult').innerHTML='<div class="notice">Saldo za zvolené obdobie: <strong>'+ (saldo.totals.saldo_minutes<0?'-':'+')+fmt(saldo.totals.saldo_minutes) +'</strong> | plán '+fmt(saldo.totals.planned_minutes)+' | započítané voľno '+fmt(saldo.totals.credited_minutes)+'</div><div class="stats"><div class="stat"><small>Odpracované vrátane schváleného HO</small><div class="value">'+fmt(saldo.totals.worked_minutes)+'</div></div><div class="stat"><small>Dovolenka čerpaná</small><div class="value">'+fmt(b.vacation.used_minutes)+'</div></div><div class="stat"><small>Lekár čerpaný</small><div class="value">'+fmt(b.doctor.used_minutes)+'</div></div><div class="stat"><small>Sprevádzanie čerpané</small><div class="value">'+fmt(b.accompany.used_minutes)+'</div></div></div><div class="scroll"><table><thead><tr><th>Príchod</th><th>Odchod</th><th>Hrubý čas</th><th>Prestávka</th><th>Odpracované</th></tr></thead><tbody>'+t.pairs.map(x=>'<tr><td>'+esc(x.in)+'</td><td>'+esc(x.out)+'</td><td>'+fmt(x.gross_minutes)+'</td><td>'+fmt(x.break_minutes)+'</td><td>'+fmt(x.net_minutes)+'</td></tr>').join('')+'</tbody></table></div><p class="muted">'+t.warnings.map(esc).join(' · ')+'</p><p class="subtle">Referenčný ročný nárok na dovolenku: '+fmt(b.vacation.illustrative_full_year_minutes)+' – vyžaduje potvrdenie HR.</p>'}catch(e){toast(e.message,true)}}
  const showCalendar=()=>{
    const selected=Number($('#empSelect')?.value);
    const from=$('#reportFrom')?.value||localDate();
-   const [year,month]=from.slice(0,7).split('-').map(Number);
-   if(window.BIDEmployeeCalendar?.admin && selected){
+   const period=from.slice(0,7);
+   const [year,month]=period.split('-').map(Number);
+   if(!selected)return;
+   const person=employees.find(e=>e.id===selected);
+   if(window.BIDEmployeeCalendar?.admin){
      void window.BIDEmployeeCalendar.admin(selected,year,month);
+   }
+   if(typeof window.bidOpenEmployeeEditor==='function'){
+     void window.bidOpenEmployeeEditor(selected,[{
+       employee_id:selected,name:person?.name||'Zamestnanec '+selected,
+       personal_number:person?.personal_number||String(selected),
+       department:person?.department||''
+     }],{
+       container:'#adminMonthlyTable',inline:true,month:period,
+       onMonthChange:next=>{
+         const input=$('#reportFrom');if(input)input.value=next+'-01';
+         const [yy,mm]=next.split('-').map(Number);
+         void window.BIDEmployeeCalendar?.admin?.(selected,yy,mm);
+       },
+       onSaved:()=>{
+         const editor=$('#adminMonthlyTable');
+         if(!editor?.querySelector('.gr-detail-sheet'))return;
+         const changedMonth=editor.querySelector('#grPersonMonth')?.value||period;
+         const [yy,mm]=changedMonth.split('-').map(Number);
+         void window.BIDEmployeeCalendar?.admin?.(selected,yy,mm);
+         if($('#reportResult')?.querySelector('.notice'))void $('#loadReport')?.click();
+       }
+     });
+   }else{
+     const node=$('#adminMonthlyTable');
+     if(node)node.innerHTML='<div class="error">Editor osobnej dochádzky sa nenačítal. Obnov stránku.</div>';
    }
  };
  $('#empSelect')?.addEventListener('change',showCalendar);
  $('#reportFrom')?.addEventListener('change',showCalendar);
+ $('#adminCalendar')?.addEventListener('click',event=>{
+   const chosen=event.target.closest('[data-cal-day]');
+   if(chosen)$('#adminMonthlyTable')?.__bidSelectDay?.(chosen.dataset.calDay);
+ });
  showCalendar();
 }
 async function terminal(){
