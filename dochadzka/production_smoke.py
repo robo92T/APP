@@ -50,9 +50,10 @@ def req(method,path,bearer=None,payload=None,timeout=22):
         status=exc.code
         body=exc.read(3000)
         hdrs=dict(exc.headers)
-    content_type=hdrs.get("Content-Type","")
+    content_type=hdrs.get("Content-Type",hdrs.get("content-type",""))
     try:
-        result=json.loads(body.decode("utf-8")) if "json" in content_type else None
+        stripped=body.lstrip()
+        result=json.loads(body.decode("utf-8")) if ("json" in content_type.lower() or stripped[:1] in (b"{",b"[")) else None
     except Exception:result=None
     return status,result,body,hdrs
 
