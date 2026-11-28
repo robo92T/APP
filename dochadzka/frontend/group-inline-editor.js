@@ -30,7 +30,9 @@
     if(!person)return;
     const host=document.querySelector(opts.container||'#grDetail');
     if(!host)return;
-    const mandatory=await refreshEditReasonRequired();
+    const settings=await api('/api/admin/attendance-settings');
+    const mandatory=settings.require_reason!==false;
+    editReasonRequired=mandatory;
     let month=opts.month||(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
     let selectedDay=opts.day||(opts.inline?(localDate().slice(0,7)===month?localDate():month+'-01'):
       groupReportState.mode==='day'?groupReportState.day:(localDate().slice(0,7)===month?localDate():month+'-01'));
@@ -95,10 +97,11 @@
       picker.querySelector('#grPersonalColumnReset').onclick=()=>{localStorage.removeItem(selectionKey);renderMonth()};
       host.querySelector('#grPersonalTable').innerHTML='<table class="gr-personal-grid"><thead><tr>'
         +fields.map(({key,label})=>'<th>'+esc(key==='date'?'Dátum':label)+'</th>').join('')+'<th>Pridať</th></tr></thead><tbody>'
-        +dayRows.map(r=>'<tr class="'+(r.date===selectedDay?'gr-selected-day':'')+'">'
+        +dayRows.map(r=>'<tr class="'+(r.date===selectedDay?'gr-selected-day':'')+
+            (settings.highlight_warnings!==false&&Array.isArray(r.warnings)&&r.warnings.length?' gr-warning-day':'')+'">'
           +fields.map(({key})=>'<td><button type="button" class="gr-personal-cell" data-person-day="'+esc(r.date)+'" data-person-field="'+key+'" title="Otvoriť a upraviť deň">'
             +(key==='date'?esc(r.date.slice(8)+'.'+r.date.slice(5,7)+'.'):numberCell(r,key))+'</button></td>').join('')
-          +'<td><button type="button" class="secondary mini" data-person-day="'+esc(r.date)+'" data-person-field="first_in" aria-label="Pridať záznam '+esc(r.date)+'">＋</button></td></tr>').join('')
+          +'<td><button type="button" class="secondary mini" data-person-day="'+esc(r.date)+'" data-person-field="add" aria-label="Pridať záznam '+esc(r.date)+'">＋</button></td></tr>').join('')
         +'</tbody></table>';
       host.querySelectorAll('[data-person-day]').forEach(btn=>btn.onclick=()=>{
         selectedDay=btn.dataset.personDay;focusedField=btn.dataset.personField;scrollRequested=true;
@@ -117,11 +120,13 @@
       const wageRows=activeWages.filter(w=>w.day===selectedDay&&w.active);
       const absenceRows=activeAbsences.filter(a=>a.start<=selectedDay&&a.end>=selectedDay);
       const prefilled=defaultKind(focusedField);
-      wrap.innerHTML='<div class="section-top"><div><h3>Editácia dňa '+esc(selectedDay)+'</h3><span class="muted">'
+      wrap.innerHTML='<div class="section-top"><div><h3>Dochádzka za '+esc(selectedDay)+'</h3><span class="muted">'
         +esc(selectedRow?.component||'Bez záznamu')+'</span></div></div>'
-        +'<div class="gr-detail-actions actions"><button type="button" class="secondary" id="grAddPunch">＋ Pridať príchod / odchod</button>'
-        +'<button type="button" class="secondary" id="grAddWage">＋ Pridať mzdovú zložku</button>'
-        +'<button type="button" class="secondary" id="grAddAbsence">＋ Pridať dovolenku / neprítomnosť</button></div>'
+        +'<div class="gr-day-facts"><span>Príchod <strong>'+esc(selectedRow?.first_in||'—')+'</strong></span>'
+        +'<span>Odchod <strong>'+esc(selectedRow?.last_out||'—')+'</strong></span>'
+        +'<span>Odpracované <strong>'+groupReportHour(selectedRow?.worked_min||0)+'</strong></span>'
+        +'<span>Prestávka <strong>'+groupReportHour(selectedRow?.break_min||0)+'</strong></span>'
+        +'<span>Saldo <strong>'+groupReportHour(selectedRow?.saldo_min||0,true)+'</strong></span></div>'
         +'<div class="gr-editor-block"><h4>Príchody, odchody a prestávky</h4>'
         +(eventRows.length?'<div class="scroll"><table><thead><tr><th>Čas</th><th>Typ</th><th>Zdroj</th><th>Akcie</th></tr></thead><tbody>'
           +eventRows.map(e=>'<tr><td>'+esc(localClock(e.at).replace('T',' '))+'</td><td>'+esc(eventKinds[e.kind]||e.kind)+'</td><td>'+esc(e.origin||'—')+'</td><td>'
@@ -132,12 +137,12 @@
         +'<label class="field"><span>Typ záznamu</span><select name="kind">'+options(eventKinds,eventKind(focusedField))+'</select></label>'
         +'<label class="field"><span>Dátum a čas</span><input type="datetime-local" name="occurred_at" value="'+esc(clockValue(selectedDay))+'" required></label>'
         +'<label class="field gr-reason"><span>Povinný dôvod (min. 8 znakov)</span><input name="reason" minlength="8" maxlength="400" required placeholder="Napr. zabudnutá karta, overené vedúcim"></label></div>'
-        +'<div class="actions"><button type="submit" class="primary" id="grPunchSubmit">＋ Pridať s auditom</button><button type="button" class="secondary" id="grPunchReset">Nový záznam</button></div></form></div>'
+        +'<div class="actions"><button type="submit" class="primary" id="grPunchSubmit">Uložiť záznam</button><button type="button" class="secondary" id="grPunchReset">Nový záznam</button></div></form></div>'
         +'<div class="gr-editor-block"><h4>Mzdové zložky a neprítomnosti</h4>'
         +(wageRows.length?'<div class="scroll"><table><thead><tr><th>Zložka</th><th>Rozsah</th><th>Poznámka</th><th>Akcia</th></tr></thead><tbody>'
-          +wageRows.map(w=>'<tr><td>'+esc(payrollKinds[w.kind]||w.kind)+'</td><td>'+esc(w.mode==='all_day'?'Celý deň':w.mode==='punched'?'Podľa pípnutí':(w.starts_at?localClock(w.starts_at).slice(11):'')+' – '+(w.ends_at?localClock(w.ends_at).slice(11):''))+'</td><td>'+esc(w.note)+'</td><td><button type="button" class="secondary mini" data-person-wage-void="'+w.id+'">Stornovať</button></td></tr>').join('')
+          +wageRows.map(w=>'<tr><td>'+esc(payrollKinds[w.kind]||w.kind)+'</td><td>'+esc(w.mode==='all_day'?'Celý deň':w.mode==='punched'?'Podľa pípnutí':(w.starts_at?localClock(w.starts_at).slice(11):'')+' – '+(w.ends_at?localClock(w.ends_at).slice(11):''))+'</td><td>'+esc(w.note)+'</td><td><button type="button" class="secondary mini" data-person-wage-edit="'+w.id+'">Upraviť</button> <button type="button" class="secondary mini" data-person-wage-void="'+w.id+'">Stornovať</button></td></tr>').join('')
           +'</tbody></table></div>':'<p class="subtle">Bez ručne vložených mzdových zložiek v tento deň.</p>')
-        +'<form id="grPersonWageForm"><div class="form-grid">'
+        +'<form id="grPersonWageForm"><input type="hidden" name="component_id" value=""><div class="form-grid">'
         +'<label class="field"><span>Mzdová zložka</span><select name="kind">'+options(payrollKinds,prefilled)+'</select></label>'
         +'<label class="field"><span>Rozsah</span><select name="mode"><option value="all_day">Celý pracovný deň</option><option value="time_range">Časový interval</option><option value="punched">Podľa pípnutí</option></select></label>'
         +'<label class="field gr-person-time hidden"><span>Od</span><input name="starts_at" type="time" value="08:00"></label>'
@@ -158,7 +163,17 @@
         +'<label class="field gr-reason"><span>Poznámka</span><input name="note" maxlength="400" placeholder="Dôvod evidencie alebo podklad"></label>'
         +'</div><button type="submit" class="primary">＋ Pridať neprítomnosť</button></form>'
         +'<p class="subtle">Nová neprítomnosť spravidla čaká na schválenie. PN a OČR sú automaticky schválené podľa existujúcich pravidiel aplikácie.</p></div>'
-        +'<p class="subtle">Oprava mzdovej zložky = auditované storno a nový záznam. Časy, fond a saldo sú orientačné; uzávierky chránia serverové pravidlá.</p>';
+        +'<p class="subtle">Opravy sa zaznamenávajú do auditu a rešpektujú uzavreté obdobia.</p>'
+        +'<section class="gr-create-panel"><div class="section-top"><div><h4>Pridať alebo upraviť záznam</h4>'
+        +'<p class="subtle">Uprav existujúci záznam tlačidlom Upraviť vyššie alebo pridaj nový.</p></div>'
+        +'<button id="grAddRecord" class="primary" type="button">＋ Pridať</button></div>'
+        +'<div id="grAddChoices" class="gr-add-choices hidden"><label class="field"><span>Čo chceš pridať?</span>'
+        +'<select id="grAddRecordType"><option value="punch" '+(settings.default_add_type==="punch"?"selected":"")+'>Príchod, odchod alebo prestávka</option>'
+        +'<option value="wage" '+(settings.default_add_type==="wage"?"selected":"")+'>Mzdová zložka</option>'
+        +'<option value="absence" '+(settings.default_add_type==="absence"?"selected":"")+'>Dovolenka alebo neprítomnosť</option></select></label>'
+        +'<button id="grAddContinue" class="secondary" type="button">Vybrať a pokračovať</button></div>'
+        +'<div id="grFormHost" class="gr-form-host hidden"><div class="gr-form-heading">'
+        +'<strong id="grActiveFormTitle"></strong><button type="button" id="grFormCancel" class="secondary mini">✕ Zrušiť</button></div></div></section>';
       setReasonFormInput(wrap.querySelector('#grPersonPunchForm [name="reason"]'),mandatory,'Dôvod opravy');
       setReasonFormInput(wrap.querySelector('#grPersonWageForm [name="note"]'),mandatory,'Pracovný dôvod / poznámka');
       // Clicking an existing arrival/departure cell selects the correct punch for audit-safe editing.
