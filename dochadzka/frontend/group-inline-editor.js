@@ -11,7 +11,7 @@
   const eventKinds={in:'Príchod',out:'Odchod',break_start:'Začiatok prestávky',break_end:'Koniec prestávky'};
   const minutes=key=>key==='saldo_min'||key.endsWith('_min');
   const localClock=value=>new Date(value).toLocaleString('sv-SE',{timeZone:'Europe/Bratislava'}).slice(0,16).replace(' ','T');
-  const localDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Bratislava',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+  const localDay=value=>new Date(value).toLocaleDateString('sv-SE',{timeZone:'Europe/Bratislava'});
   const options=(values,current)=>Object.entries(values).map(([v,label])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(label)+'</option>').join('');
   const defaultKind=field=>{
     const code=String(field||'').replace(/_min$/,'');
@@ -55,7 +55,7 @@
     };
     const numberCell=(r,key)=>minutes(key)?groupReportHour(r[key],key==='saldo_min'):esc(r[key]??'—');
     function renderMonth(){
-      if(!host.isConnected)return;
+      if(!host.querySelector('.gr-detail-sheet'))return;
       const summed=key=>dayRows.reduce((n,r)=>n+Number(r[key]||0),0);
       host.querySelector('#grPersonSummary').innerHTML=
         '<div><span>Odpracované</span><strong>'+groupReportHour(summed('worked_min'))+'</strong></div>'
@@ -76,7 +76,7 @@
       });
     }
     function renderDayEditor(){
-      if(!host.isConnected)return;
+      if(!host.querySelector('.gr-detail-sheet'))return;
       const wrap=host.querySelector('#grPersonDayEditor');
       const selectedRow=dayRows.find(r=>r.date===selectedDay);
       const eventRows=activeEvents.filter(e=>localDay(e.at)===selectedDay);
@@ -174,7 +174,7 @@
       };
     }
     async function loadDay(){
-      if(!host.isConnected)return;
+      if(!host.querySelector('.gr-detail-sheet'))return;
       const seq=++sequence;
       host.querySelector('#grPersonDayEditor').innerHTML='<p class="subtle">Načítavam záznamy a mzdové zložky…</p>';
       try{
@@ -182,23 +182,23 @@
           api('/api/corrections/events?employee_id='+employeeId+'&start='+selectedDay+'&end='+selectedDay),
           api('/api/wage-components?year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId)
         ]);
-        if(seq!==sequence||!host.isConnected)return;
+        if(seq!==sequence||!host.querySelector('.gr-detail-sheet'))return;
         activeEvents=events;activeWages=wages;renderDayEditor();
-      }catch(e){if(seq===sequence&&host.isConnected){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+      }catch(e){if(seq===sequence&&host.querySelector('.gr-detail-sheet')){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
     }
     async function loadMonth(){
-      if(!host.isConnected)return;
+      if(!host.querySelector('.gr-detail-sheet'))return;
       const seq=++sequence;
       host.querySelector('#grPersonalTable').innerHTML='<p class="subtle">Načítavam osobnú dochádzku…</p>';
       try{
         const response=await api('/api/group-report?mode=employee&year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId);
-        if(seq!==sequence||!host.isConnected)return;
+        if(seq!==sequence||!host.querySelector('.gr-detail-sheet'))return;
         dayRows=response.rows||[];
         renderMonth();
         loadDay();
-      }catch(e){if(seq===sequence&&host.isConnected){host.querySelector('#grPersonalTable').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+      }catch(e){if(seq===sequence&&host.querySelector('.gr-detail-sheet')){host.querySelector('#grPersonalTable').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
     }
     await loadMonth();
-    if(host.isConnected)sheet.focus?.();
+    if(host.querySelector('.gr-detail-sheet'))sheet.focus?.();
   };
 })();
