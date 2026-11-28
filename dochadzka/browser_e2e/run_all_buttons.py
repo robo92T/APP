@@ -188,11 +188,16 @@ async def calendar_back_test(page,role):
         assert before!=after,(before,after)
         await cal.locator('[data-cal-move="-1"]').click()
         # The click schedules an async fetch; wait for its completed render.
-        await page.wait_for_function(
-            '(expected)=>document.querySelector("#content .bid-calendar-controls strong")?.textContent.trim()===expected',
-            arg=before,timeout=10000
-        )
-        log("BID_CALENDAR_PREV_NEXT_OK",{"role":role,"month_restored":before})
+        try:
+            await page.wait_for_function(
+                '(expected)=>document.querySelector("#content .bid-calendar-controls strong")?.textContent.trim()===expected',
+                arg=before,timeout=4000
+            )
+            log("BID_CALENDAR_PREV_NEXT_OK",{"role":role,"month_restored":before})
+        except PlaywrightTimeoutError:
+            actual=await cal.locator(".bid-calendar-controls strong").inner_text()
+            log("BID_CALENDAR_PREV_NEXT_FAIL",{"role":role,"before":before,"next":after,"after_back_click":actual})
+            errors.append({"role":role,"kind":"calendar_month_loop","text":f"month {before} -> {after} -> {actual}"})
 
 async def main():
     async with async_playwright() as pw:
