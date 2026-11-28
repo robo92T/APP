@@ -50,6 +50,7 @@
       +'<div id="grPersonalTable" class="gr-personal-scroll">Načítavam dni…</div>'
       +'<div id="grPersonDayEditor" class="gr-day-editor"></div>'+endShell;
     const sheet=host.querySelector('.gr-detail-sheet');
+    const active=()=>host.isConnected&&host.contains(sheet);
     host.querySelector('#grClose').onclick=opts.inline?()=>loadMonth():close;
     if(!opts.inline)host.querySelector('.gr-detail-backdrop').onclick=e=>{if(e.target.classList.contains('gr-detail-backdrop'))close()};
     host.querySelector('#grPersonMonth').onchange=e=>{
@@ -68,7 +69,7 @@
       return esc(r[key]??'—');
     };
     function renderMonth(){
-      if(!host.querySelector('.gr-detail-sheet'))return;
+      if(!active())return;
       const summed=key=>dayRows.reduce((n,r)=>n+Number(r[key]||0),0);
       host.querySelector('#grPersonSummary').innerHTML=
         '<div><span>Odpracované</span><strong>'+groupReportHour(summed('worked_min'))+'</strong></div>'
@@ -108,7 +109,7 @@
       };
     }
     function renderDayEditor(){
-      if(!host.querySelector('.gr-detail-sheet'))return;
+      if(!active())return;
       const wrap=host.querySelector('#grPersonDayEditor');
       const selectedRow=dayRows.find(r=>r.date===selectedDay);
       const eventRows=activeEvents.filter(e=>localDay(e.at)===selectedDay);
@@ -261,7 +262,7 @@
       };
     }
     async function loadDay(){
-      if(!host.querySelector('.gr-detail-sheet'))return;
+      if(!active())return;
       const seq=++sequence;
       host.querySelector('#grPersonDayEditor').innerHTML='<p class="subtle">Načítavam záznamy a mzdové zložky…</p>';
       try{
@@ -270,25 +271,25 @@
           api('/api/wage-components?year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId),
           api('/api/absences?year='+month.slice(0,4)+'&employee_id='+employeeId)
         ]);
-        if(seq!==sequence||!host.querySelector('.gr-detail-sheet'))return;
+        if(seq!==sequence||!active())return;
         activeEvents=events;activeWages=wages;activeAbsences=absences;renderDayEditor();
-      }catch(e){if(seq===sequence&&host.querySelector('.gr-detail-sheet')){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+      }catch(e){if(seq===sequence&&active()){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
     }
     async function loadMonth(){
-      if(!host.querySelector('.gr-detail-sheet'))return;
+      if(!active())return;
       const seq=++sequence;
       host.querySelector('#grPersonalTable').innerHTML='<p class="subtle">Načítavam osobnú dochádzku…</p>';
       try{
         const response=await api('/api/group-report?mode=employee&year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId);
-        if(seq!==sequence||!host.querySelector('.gr-detail-sheet'))return;
+        if(seq!==sequence||!active())return;
         dayRows=response.rows||[];
         const omitted=new Set(['personal_number','name','department','job_title']);
         availableFields=(response.columns||[]).filter(col=>!omitted.has(col.key));
         renderMonth();
         loadDay();
-      }catch(e){if(seq===sequence&&host.querySelector('.gr-detail-sheet')){host.querySelector('#grPersonalTable').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+      }catch(e){if(seq===sequence&&active()){host.querySelector('#grPersonalTable').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
     }
     await loadMonth();
-    if(host.querySelector('.gr-detail-sheet'))sheet.focus?.();
+    if(active())sheet.focus?.();
   };
 })();
