@@ -67,7 +67,15 @@ async def main():
 
         async def scan(item):
             await kiosk.locator("#qrScanInput").fill(item["scan_payload"])
-            await kiosk.locator("#qrScanSubmit").click()
+            # Previous positive feedback remains on screen, so wait for the
+            # actual POST response rather than matching stale "zapísané".
+            async with kiosk.expect_response(
+                lambda r: r.url.endswith("/api/qr/terminal/scan")
+                          and r.request.method=="POST",
+                timeout=15000) as receipt:
+                await kiosk.locator("#qrScanSubmit").click()
+            response=await receipt.value
+            assert response.status==200,await response.text()
             await kiosk.locator("#qrTerminalFeedback").filter(has_text="zapísané").wait_for(timeout=15000)
             return (await kiosk.locator("#qrTerminalFeedback").inner_text())
 
