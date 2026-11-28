@@ -69,7 +69,12 @@ def test_qr_catalog_auth_and_employee_admin_terminal_full_roundtrip():
         assert c.get("/api/me/qr/state",headers=emp).json()["state"]=="off"
         r=post(c,"/api/me/qr/issue",emp,{"action":"out","reason":"doctor"})
         assert r.status_code==409
+        # Fresh arrival can select a reason other than the default 'work'.
         r=post(c,"/api/me/qr/issue",emp,{"action":"in","reason":"doctor"})
+        assert r.status_code==200,r.text
+        assert r.json()["reason"]=="doctor"
+        # Lunch is different: it is only a break inside active work.
+        r=post(c,"/api/me/qr/issue",emp,{"action":"in","reason":"lunch"})
         assert r.status_code==409
 
         # Admin can distinguish generated, unused and scanned codes.
