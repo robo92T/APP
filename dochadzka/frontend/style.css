@@ -327,3 +327,8 @@ color:#355776;margin:14px 0}
  .gr-add-choices{flex-direction:column;align-items:stretch}
  .gr-form-host{padding:10px}
 }
+
+.gr-current-records h4{margin-bottom:13px;font-size:15px}
+.gr-current-records h5{margin:14px 0 7px;padding-top:10px;border-top:1px solid #e0eaf4;font-size:13px;color:#29486b}
+.gr-current-records h5:first-of-type{border-top:0;padding-top:0}
+.gr-current-records .subtle{margin:5px 0 10px}
