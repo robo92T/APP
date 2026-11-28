@@ -75,6 +75,7 @@ async def main():
         # Inline group-report editing must open a full daily employee month view.
         await admin_nav(admin,"groupReport")
         await admin.locator("#grMonth").click()
+        await admin.locator('#grDate[type="month"]').wait_for(timeout=15000)
         await admin.locator("#grDate").fill("2026-11")
         await admin.locator("#grDate").dispatch_event("change")
         await admin.locator('#grTable [data-gr-cell][data-gr-field="worked_min"]').first.wait_for(timeout=20000)
