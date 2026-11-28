@@ -13,7 +13,7 @@ const labels={vacation:"Dovolenka",doctor:"Lekár",accompany:"Sprevádzanie",doc
 const eventsLabel={in:"Príchod",out:"Odchod",break_start:"Začiatok prestávky",break_end:"Koniec prestávky"};
 const statusLabel={pending:"Čaká na schválenie",approved:"Schválené",rejected:"Zamietnuté",cancelled:"Zrušené"};
 const state={attendance:null,requests:null,admin:null};
-let adminRequestId=0;
+let adminRequestId=0,employeeAttendanceRequestId=0,employeeRequestsRequestId=0;
 function makePeriod(year,month,move){const d=new Date(year,month-1+move,1);return {year:d.getFullYear(),month:d.getMonth()+1}};
 function daysWithAbsences(items,y,m){const out={};const max=new Date(y,m,0).getDate();for(const a of items){for(let d=1;d<=max;d++){const k=dayKey(y,m,d);if(k>=a.start&&k<=a.end)(out[k]??=[]).push(a)}}return out}
 function shell(mode,y,m,selected,marked){
@@ -89,11 +89,14 @@ function showAttendanceDay(mode="attendance"){
    '<p class="bid-timeline-footnote">Schválený home office predstavuje automatický záznam 8 hodín bez GPS. Pri terénnej práci časová os zobrazuje len potvrdené pípnutia; nie všetky automatické prestávky.</p>';
 }
 async function openAttendance(year,month,selected){
+ const requestId=++employeeAttendanceRequestId;
  const current=fromKey(today()),prev=state.attendance;
  year=year||prev?.year||current.getFullYear();month=month||prev?.month||current.getMonth()+1;
  const period=monthKey(year,month);
  selected=selected||((prev&&prev.year===year&&prev.month===month)?prev.selected:(period===today().slice(0,7)?today():dayKey(year,month,1)));
  const [times,calendar]=await Promise.all([api("/api/me/attendance?year="+year+"&month="+month),api("/api/me/calendar?year="+year+"&month="+month)]);
+ // A delayed older response must never undo a newer month or overwrite another section.
+ if(requestId!==employeeAttendanceRequestId||!document.querySelector('.sidebar .nav[data-view="reports"].active'))return;
  const byDay=daysWithAbsences(calendar.absences,year,month),marks={};
  times.rows.forEach(x=>{if(x.worked_minutes>0)(marks[x.day]??=[]).push("work")});
  Object.keys(byDay).forEach(k=>(byDay[k]||[]).forEach(x=>(marks[k]??=[]).push(x.status==="approved"?"approved":x.status==="pending"?"pending":"rejected")));
@@ -134,11 +137,14 @@ function showRequestsDay(){
  if(form){form.elements.start.value=s.selected;form.elements.end.value=s.selected}
 }
 async function openRequests(year,month,selected){
+ const requestId=++employeeRequestsRequestId;
  const current=fromKey(today()),prev=state.requests;
  year=year||prev?.year||current.getFullYear();month=month||prev?.month||current.getMonth()+1;
  const period=monthKey(year,month);
  selected=selected||((prev&&prev.year===year&&prev.month===month)?prev.selected:(period===today().slice(0,7)?today():dayKey(year,month,1)));
  const calendar=await api("/api/me/calendar?year="+year+"&month="+month);
+ // Ignore stale previous/next fetches and fetches finishing after user navigated away.
+ if(requestId!==employeeRequestsRequestId||!document.querySelector('.sidebar .nav[data-view="requests"].active'))return;
  const byDay=daysWithAbsences(calendar.absences,year,month),marks={};
  Object.keys(byDay).forEach(k=>(byDay[k]||[]).forEach(x=>(marks[k]??=[]).push(x.status==="approved"?"approved":x.status==="pending"?"pending":"rejected")));
  state.requests={year,month,selected,absByDay:byDay};
