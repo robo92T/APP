@@ -11,6 +11,7 @@ from fastapi import Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from sqlalchemy import Boolean,Date,DateTime,ForeignKey,Integer,String,select
 from sqlalchemy.orm import Mapped,mapped_column,Session
+from attendance_settings import validate_reason
 
 TZ=ZoneInfo("Europe/Bratislava")
 from attendance_catalog import ABSENCE_LABELS
@@ -35,9 +36,9 @@ class NewComponent(BaseModel):
     mode:Literal["all_day","time_range","punched"]
     starts_at:Optional[datetime]=None
     ends_at:Optional[datetime]=None
-    note:str=Field(min_length=8,max_length=400)
+    note:str=Field(default="",max_length=400)
 class VoidComponent(BaseModel):
-    reason:str=Field(min_length=8,max_length=400)
+    reason:str=Field(default="",max_length=400)
 
 def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
     class WageComponent(Base):
@@ -81,6 +82,7 @@ def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
         return [serialize(x) for x in session.scalars(q.order_by(WageComponent.day.desc(),WageComponent.id.desc())).all()]
     @app.post("/api/wage-components",dependencies=[Depends(require_role("admin","hr"))],status_code=201)
     def create(data:NewComponent,actor=Depends(require_role("admin","hr")),session:Session=Depends(db)):
+        note=validate_reason(session,data.note)
         if data.kind not in KINDS:raise HTTPException(422,"Neznáma mzdová zložka")
         e=session.get(Employee,data.employee_id)
         if not e:raise HTTPException(404,"Zamestnanec neexistuje")
@@ -113,7 +115,7 @@ def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
             if start<old_end and end>old_start:
                 raise HTTPException(409,"Časové úseky dvoch mzdových zložiek sa prekrývajú")
         item=WageComponent(employee_id=e.id,day=data.day,kind=data.kind,mode=data.mode,
-            starts_at=start,ends_at=end,note=data.note,created_by=actor.username)
+            starts_at=start,ends_at=end,note=note,created_by=actor.username)
         session.add(item);session.flush()
         audit(session,actor.username,"wage_component.create",
               f"id={item.id};employee={e.id};day={data.day};kind={data.kind};mode={data.mode}")
@@ -125,9 +127,10 @@ def install(app,Base,Employee,engine,db,require_role,audit,is_closed_range):
         if not item or not item.active:raise HTTPException(404,"Aktívna zložka neexistuje")
         if is_closed_range(session,item.day,item.day):raise HTTPException(409,"Mesiac je uzavretý")
         ensure_unconfirmed(session,item.employee_id,item.day)
+        reason=validate_reason(session,payload.reason)
         item.active=False;item.cancelled_by=actor.username
-        item.cancelled_at=datetime.now(timezone.utc);item.cancellation_reason=payload.reason
+        item.cancelled_at=datetime.now(timezone.utc);item.cancellation_reason=reason
         audit(session,actor.username,"wage_component.cancel",
-              f"id={item.id};reason={payload.reason[:170]}")
+              f"id={item.id};reason={reason[:170]}")
         session.commit();return serialize(item)
     return WageComponent
