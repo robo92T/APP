@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 BASE="http://127.0.0.1:8000"
 ADMIN_VIEWS=["dashboard","organization","employees","requests","shifts","travel",
              "meals","approvalCenter","groupReport","reports","corrections","quality",
-             "payroll","exports","legal","legalMonitor","holidays","terminal","qrTransitions","accounts"]
+             "payroll","exports","legal","legalMonitor","holidays","terminal","qrTransitions","accounts","settings"]
 
 async def login(page,username,password):
     await page.goto(BASE+"/",wait_until="domcontentloaded")
@@ -53,6 +53,24 @@ async def main():
         # Navigate all 19 administrator sections to catch broken module links.
         for view in ADMIN_VIEWS:
             await admin_nav(admin,view)
+
+        # Admin can disable mandatory notes while backend audit remains enabled.
+        await admin_nav(admin,"settings")
+        toggle=admin.locator("#settingRequireReason")
+        assert await toggle.is_checked()
+        await toggle.uncheck()
+        await admin.locator("#settingSaveReason").click()
+        await admin.locator("#settingReasonStatus").filter(has_text="nepovinná").wait_for(timeout=15000)
+        await admin_nav(admin,"corrections")
+        assert not await admin.locator('#correctAddForm [name="reason"]').get_attribute("required")
+        await admin_nav(admin,"groupReport")
+        await admin.locator('#grWageForm [name="note"]').wait_for(timeout=15000)
+        assert not await admin.locator('#grWageForm [name="note"]').get_attribute("required")
+        await admin_nav(admin,"settings")
+        await toggle.check()
+        await admin.locator("#settingSaveReason").click()
+        await admin.locator("#settingReasonStatus").filter(has_text="zapnutý").wait_for(timeout=15000)
+        print("ADMIN_REASON_SETTINGS_TOGGLE_OK",flush=True)
 
         # Inline group-report editing must open a full daily employee month view.
         await admin_nav(admin,"groupReport")
