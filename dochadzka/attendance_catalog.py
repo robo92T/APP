@@ -10,7 +10,7 @@ ABSENCES = (
  ("doctor_unpaid","Lekár – neplatené"),
  ("accompany_unpaid","Sprevádzanie – neplatené"),
  ("blood_donation","Darovanie krvi"),
- ("service_errand","Služobný dôvod / vybavovanie"),
+ ("service_errand","Služobné dôvody / vybavovanie"),
  ("business_trip","Služobná cesta"),
  ("training","Školenie a vzdelávanie"),
  ("ocr","OČR"),
