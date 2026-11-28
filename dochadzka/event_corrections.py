@@ -10,20 +10,21 @@ from fastapi import Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from sqlalchemy import DateTime,ForeignKey,Integer,String,select
 from sqlalchemy.orm import Mapped,mapped_column,Session
+from attendance_settings import validate_reason
 
 class Correction(BaseModel):
     kind:Literal["in","out","break_start","break_end"]
     occurred_at:datetime
-    reason:str=Field(min_length=8,max_length=400)
+    reason:str=Field(default="",max_length=400)
 
 class VoidReason(BaseModel):
-    reason:str=Field(min_length=8,max_length=400)
+    reason:str=Field(default="",max_length=400)
 
 class ManualEvent(BaseModel):
     employee_id:int
     kind:Literal["in","out","break_start","break_end"]
     occurred_at:datetime
-    reason:str=Field(min_length=8,max_length=400)
+    reason:str=Field(default="",max_length=400)
 
 def install(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range):
     class EventRevision(Base):
@@ -65,12 +66,13 @@ def install(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range
                   session:Session=Depends(db)):
         if not session.get(Employee,payload.employee_id):raise HTTPException(404,"Zamestnanec neexistuje")
         at=as_utc(payload.occurred_at)
+        reason=validate_reason(session,payload.reason)
         not_closed(session,at)
         event=Event(employee_id=payload.employee_id,kind=payload.kind,at=at,
                     origin="manual",device_id=None)
         session.add(event);session.flush()
         session.add(EventRevision(event_id=event.id,actor=operator.username,action="create",
-            before_kind="",after_kind=event.kind,before_at=at,after_at=at,reason=payload.reason))
+            before_kind="",after_kind=event.kind,before_at=at,after_at=at,reason=reason))
         audit(session,operator.username,"event.manual",str(event.id))
         session.commit();return serial(event)
     @app.post("/api/corrections/{event_id}",dependencies=[Depends(require_role("admin","hr"))])
@@ -80,13 +82,14 @@ def install(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range
         if not event:raise HTTPException(404,"Udalosť neexistuje")
         if event.kind=="void":raise HTTPException(409,"Zneplatnený záznam nemožno opravovať")
         new_at=as_utc(payload.occurred_at)
+        reason=validate_reason(session,payload.reason)
         old_at=event.at.replace(tzinfo=timezone.utc) if event.at.tzinfo is None else event.at
         not_closed(session,old_at,new_at)
         before_kind=event.kind
         event.kind=payload.kind;event.at=new_at;event.origin="manual"
         session.add(EventRevision(event_id=event.id,actor=operator.username,action="correct",
             before_kind=before_kind,after_kind=event.kind,before_at=old_at,
-            after_at=new_at,reason=payload.reason))
+            after_at=new_at,reason=reason))
         audit(session,operator.username,"event.correct",str(event.id))
         session.commit();return serial(event)
     @app.post("/api/corrections/{event_id}/void",dependencies=[Depends(require_role("admin","hr"))])
@@ -96,12 +99,13 @@ def install(app,Base,Employee,Event,engine,db,require_role,audit,is_closed_range
         if not event:raise HTTPException(404,"Udalosť neexistuje")
         if event.kind=="void":raise HTTPException(409,"Záznam už je zneplatnený")
         old_at=event.at.replace(tzinfo=timezone.utc) if event.at.tzinfo is None else event.at
+        reason=validate_reason(session,payload.reason)
         not_closed(session,old_at)
         old_kind=event.kind
         event.kind="void";event.origin="manual"
         session.add(EventRevision(event_id=event.id,actor=operator.username,action="void",
             before_kind=old_kind,after_kind="void",before_at=old_at,after_at=old_at,
-            reason=payload.reason))
+            reason=reason))
         audit(session,operator.username,"event.void",str(event.id))
         session.commit();return serial(event)
     @app.get("/api/corrections/history/{event_id}",dependencies=[Depends(require_role("admin","hr"))])
