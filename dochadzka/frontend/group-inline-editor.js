@@ -1,0 +1,204 @@
+/* HR/admin inline edit of monthly employee attendance, built on audited APIs. */
+(function(){
+  'use strict';
+  const payrollKinds={
+    business_trip:'Služobná cesta',service_errand:'Služobné dôvody',
+    doctor:'Lekár',accompany:'Sprevádzanie',doctor_unpaid:'Lekár – neplatené',
+    accompany_unpaid:'Sprevádzanie – neplatené',blood_donation:'Darovanie krvi',
+    training:'Školenie',paid_leave:'Platené voľno',unpaid:'Neplatené voľno',
+    ocr:'OČR',sick:'PN',wedding:'Svadba',funeral:'Pohreb',home_office:'Home office'
+  };
+  const eventKinds={in:'Príchod',out:'Odchod',break_start:'Začiatok prestávky',break_end:'Koniec prestávky'};
+  const minutes=key=>key==='saldo_min'||key.endsWith('_min');
+  const localClock=value=>new Date(value).toLocaleString('sv-SE',{timeZone:'Europe/Bratislava'}).slice(0,16).replace(' ','T');
+  const localDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Bratislava',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+  const options=(values,current)=>Object.entries(values).map(([v,label])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(label)+'</option>').join('');
+  const defaultKind=field=>{
+    const code=String(field||'').replace(/_min$/,'');
+    return payrollKinds[code]?code:'doctor';
+  };
+  const eventKind=field=>field==='last_out'?'out':field==='break_min'?'break_start':'in';
+  const clockValue=day=>day+'T08:00';
+
+  window.bidOpenEmployeeEditor=async function(employeeId,sourceRows,opts={}){
+    const person=sourceRows.find(p=>p.employee_id===employeeId);
+    if(!person)return;
+    const host=document.querySelector('#grDetail');
+    if(!host)return;
+    let month=(groupReportState.mode==='day'?groupReportState.day.slice(0,7):groupReportState.month);
+    let selectedDay=groupReportState.mode==='day'?groupReportState.day:
+      (localDate().slice(0,7)===month?localDate():month+'-01');
+    let focusedField=opts.focus||'first_in',dayRows=[],activeEvents=[],activeWages=[];
+    let dirty=false,sequence=0;
+    const close=()=>{host.innerHTML='';if(dirty&&view==='groupReport')groupReportView()};
+    host.innerHTML='<div class="gr-detail-backdrop"><div class="gr-detail-sheet gr-detail-sheet-wide" role="dialog" aria-modal="true" aria-labelledby="grDetailTitle">'
+      +'<div class="section-top"><div><span class="muted">OSOBNÝ DOCHÁDZKOVÝ VÝKAZ · ADMIN / HR</span><h3 id="grDetailTitle">'+esc(person.name)+'</h3>'
+      +'<p>'+esc(person.personal_number)+' · '+esc(person.department||'Bez útvaru')+'</p></div>'
+      +'<button id="grClose" class="secondary" type="button">✕ Zavrieť</button></div>'
+      +'<div class="gr-detail-tools"><label class="field"><span>Mesiac</span><input id="grPersonMonth" type="month" value="'+esc(month)+'"></label>'
+      +'<button id="grPersonPdf" type="button" class="secondary">Mesačný PDF výkaz</button></div>'
+      +'<div id="grPersonSummary" class="gr-detail-metrics"></div><p class="subtle">Klikni na ľubovoľný deň alebo bunku. Pridávanie a opravy sa ukladajú s dôvodom do auditu; uzavreté obdobia sa neupravujú.</p>'
+      +'<div id="grPersonalTable" class="gr-personal-scroll">Načítavam dni…</div>'
+      +'<div id="grPersonDayEditor" class="gr-day-editor"></div></div></div>';
+    const sheet=host.querySelector('.gr-detail-sheet');
+    host.querySelector('#grClose').onclick=close;
+    host.querySelector('.gr-detail-backdrop').onclick=e=>{if(e.target.classList.contains('gr-detail-backdrop'))close()};
+    host.querySelector('#grPersonMonth').onchange=e=>{
+      if(!/^\d{4}-\d{2}$/.test(e.target.value))return;
+      month=e.target.value;selectedDay=month+'-01';loadMonth();
+    };
+    host.querySelector('#grPersonPdf').onclick=async()=>{
+      const [year,num]=month.split('-');
+      try{await fetchProtectedFile('/api/reports/monthly/'+employeeId+'/pdf?year='+year+'&month='+Number(num),
+        'dochadzka_'+person.personal_number+'_'+month+'.pdf');toast('PDF výkaz pripravený')}
+      catch(e){toast(e.message,true)}
+    };
+    const numberCell=(r,key)=>minutes(key)?groupReportHour(r[key],key==='saldo_min'):esc(r[key]??'—');
+    function renderMonth(){
+      if(!host.isConnected)return;
+      const summed=key=>dayRows.reduce((n,r)=>n+Number(r[key]||0),0);
+      host.querySelector('#grPersonSummary').innerHTML=
+        '<div><span>Odpracované</span><strong>'+groupReportHour(summed('worked_min'))+'</strong></div>'
+        +'<div><span>Fond</span><strong>'+groupReportHour(summed('planned_min'))+'</strong></div>'
+        +'<div><span>Saldo (orientačne)</span><strong>'+groupReportHour(summed('saldo_min'),true)+'</strong></div>';
+      const fields=[['date','Deň'],['first_in','Príchod'],['last_out','Odchod'],
+        ['worked_min','Odpracované'],['doctor_min','Lekár'],['accompany_min','Sprevádzanie'],
+        ['credited_min','Uznané voľno'],['saldo_min','Saldo'],['component','Zložka / neprítomnosť']];
+      host.querySelector('#grPersonalTable').innerHTML='<table class="gr-personal-grid"><thead><tr>'
+        +fields.map(([k,label])=>'<th>'+esc(label)+'</th>').join('')+'<th>Pridať</th></tr></thead><tbody>'
+        +dayRows.map(r=>'<tr class="'+(r.date===selectedDay?'gr-selected-day':'')+'">'
+          +fields.map(([k])=>'<td><button type="button" class="gr-personal-cell" data-person-day="'+esc(r.date)+'" data-person-field="'+k+'" title="Otvoriť a upraviť deň">'
+            +(k==='date'?esc(r.date.slice(8)+'.'+r.date.slice(5,7)+'.'):numberCell(r,k))+'</button></td>').join('')
+          +'<td><button type="button" class="secondary mini" data-person-day="'+esc(r.date)+'" data-person-field="first_in" aria-label="Pridať záznam '+esc(r.date)+'">＋</button></td></tr>').join('')
+        +'</tbody></table>';
+      host.querySelectorAll('[data-person-day]').forEach(btn=>btn.onclick=()=>{
+        selectedDay=btn.dataset.personDay;focusedField=btn.dataset.personField;renderMonth();loadDay();
+      });
+    }
+    function renderDayEditor(){
+      if(!host.isConnected)return;
+      const wrap=host.querySelector('#grPersonDayEditor');
+      const selectedRow=dayRows.find(r=>r.date===selectedDay);
+      const eventRows=activeEvents.filter(e=>localDay(e.at)===selectedDay);
+      const wageRows=activeWages.filter(w=>w.day===selectedDay&&w.active);
+      const prefilled=defaultKind(focusedField);
+      wrap.innerHTML='<div class="section-top"><div><h3>Editácia dňa '+esc(selectedDay)+'</h3><span class="muted">'
+        +esc(selectedRow?.component||'Bez záznamu')+'</span></div></div>'
+        +'<div class="gr-detail-actions actions"><button type="button" class="secondary" id="grAddPunch">＋ Pridať príchod / odchod</button>'
+        +'<button type="button" class="secondary" id="grAddWage">＋ Pridať mzdovú zložku</button></div>'
+        +'<div class="gr-editor-block"><h4>Príchody, odchody a prestávky</h4>'
+        +(eventRows.length?'<div class="scroll"><table><thead><tr><th>Čas</th><th>Typ</th><th>Zdroj</th><th>Akcie</th></tr></thead><tbody>'
+          +eventRows.map(e=>'<tr><td>'+esc(localClock(e.at).replace('T',' '))+'</td><td>'+esc(eventKinds[e.kind]||e.kind)+'</td><td>'+esc(e.origin||'—')+'</td><td>'
+          +(e.kind==='void'?'Zneplatnené':'<button type="button" class="secondary mini" data-person-event-edit="'+e.id+'">Upraviť</button> <button type="button" class="secondary mini" data-person-event-void="'+e.id+'">Zneplatniť</button>')
+          +' <button type="button" class="secondary mini" data-person-event-history="'+e.id+'">História</button></td></tr>').join('')
+          +'</tbody></table></div>':'<p class="subtle">V tento deň nie sú záznamy príchodu alebo odchodu.</p>')
+        +'<form id="grPersonPunchForm"><input type="hidden" name="event_id" value=""><div class="form-grid">'
+        +'<label class="field"><span>Typ záznamu</span><select name="kind">'+options(eventKinds,eventKind(focusedField))+'</select></label>'
+        +'<label class="field"><span>Dátum a čas</span><input type="datetime-local" name="occurred_at" value="'+esc(clockValue(selectedDay))+'" required></label>'
+        +'<label class="field gr-reason"><span>Povinný dôvod (min. 8 znakov)</span><input name="reason" minlength="8" maxlength="400" required placeholder="Napr. zabudnutá karta, overené vedúcim"></label></div>'
+        +'<div class="actions"><button type="submit" class="primary" id="grPunchSubmit">＋ Pridať s auditom</button><button type="button" class="secondary" id="grPunchReset">Nový záznam</button></div></form></div>'
+        +'<div class="gr-editor-block"><h4>Mzdové zložky a neprítomnosti</h4>'
+        +(wageRows.length?'<div class="scroll"><table><thead><tr><th>Zložka</th><th>Rozsah</th><th>Poznámka</th><th>Akcia</th></tr></thead><tbody>'
+          +wageRows.map(w=>'<tr><td>'+esc(payrollKinds[w.kind]||w.kind)+'</td><td>'+esc(w.mode==='all_day'?'Celý deň':w.mode==='punched'?'Podľa pípnutí':(w.starts_at?localClock(w.starts_at).slice(11):'')+' – '+(w.ends_at?localClock(w.ends_at).slice(11):''))+'</td><td>'+esc(w.note)+'</td><td><button type="button" class="secondary mini" data-person-wage-void="'+w.id+'">Stornovať</button></td></tr>').join('')
+          +'</tbody></table></div>':'<p class="subtle">Bez ručne vložených mzdových zložiek v tento deň.</p>')
+        +'<form id="grPersonWageForm"><div class="form-grid">'
+        +'<label class="field"><span>Mzdová zložka</span><select name="kind">'+options(payrollKinds,prefilled)+'</select></label>'
+        +'<label class="field"><span>Rozsah</span><select name="mode"><option value="all_day">Celý pracovný deň</option><option value="time_range">Časový interval</option><option value="punched">Podľa pípnutí</option></select></label>'
+        +'<label class="field gr-person-time hidden"><span>Od</span><input name="starts_at" type="time" value="08:00"></label>'
+        +'<label class="field gr-person-time hidden"><span>Do</span><input name="ends_at" type="time" value="12:00"></label>'
+        +'<label class="field gr-reason"><span>Pracovný dôvod / poznámka (min. 8 znakov)</span><input name="note" minlength="8" maxlength="400" required placeholder="Napr. vyšetrenie u lekára, schválené HR"></label>'
+        +'</div><button type="submit" class="primary">＋ Pridať mzdovú zložku s auditom</button></form></div>'
+        +'<p class="subtle">Oprava mzdovej zložky = auditované storno a nový záznam. Časy, fond a saldo sú orientačné; uzávierky chránia serverové pravidlá.</p>';
+      wrap.querySelector('#grAddPunch').onclick=()=>wrap.querySelector('#grPersonPunchForm [name=occurred_at]').focus();
+      wrap.querySelector('#grAddWage').onclick=()=>wrap.querySelector('#grPersonWageForm [name=kind]').focus();
+      wrap.querySelector('#grPunchReset').onclick=()=>{
+        const form=wrap.querySelector('#grPersonPunchForm');form.reset();form.elements.event_id.value='';
+        form.elements.occurred_at.value=clockValue(selectedDay);
+        wrap.querySelector('#grPunchSubmit').textContent='＋ Pridať s auditom';
+      };
+      wrap.querySelector('#grPersonWageForm [name=mode]').onchange=e=>wrap.querySelectorAll('.gr-person-time')
+        .forEach(el=>el.classList.toggle('hidden',e.target.value!=='time_range'));
+      wrap.querySelectorAll('[data-person-event-edit]').forEach(btn=>btn.onclick=()=>{
+        const ev=eventRows.find(e=>e.id===Number(btn.dataset.personEventEdit));if(!ev)return;
+        const form=wrap.querySelector('#grPersonPunchForm');
+        form.elements.event_id.value=ev.id;form.elements.kind.value=ev.kind;
+        form.elements.occurred_at.value=localClock(ev.at);
+        wrap.querySelector('#grPunchSubmit').textContent='Uložiť opravu s auditom';
+        form.elements.reason.focus();
+      });
+      wrap.querySelectorAll('[data-person-event-void]').forEach(btn=>btn.onclick=async()=>{
+        if(!confirm('Naozaj zneplatniť tento dochádzkový záznam?'))return;
+        const reason=prompt('Dôvod zneplatnenia (minimálne 8 znakov):');
+        if(!reason||reason.length<8)return;
+        try{await api('/api/corrections/'+btn.dataset.personEventVoid+'/void',{method:'POST',body:JSON.stringify({reason})});
+          dirty=true;toast('Záznam zneplatnený, audit uložený');await loadMonth()}
+        catch(e){toast(e.message,true)}
+      });
+      wrap.querySelectorAll('[data-person-event-history]').forEach(btn=>btn.onclick=async()=>{
+        try{const changes=await api('/api/corrections/history/'+btn.dataset.personEventHistory);
+          alert(changes.map(x=>x.action+' · '+x.actor+' · '+x.reason+' · '+String(x.at).slice(0,19)).join('\n')||'Bez histórie')}
+        catch(e){toast(e.message,true)}
+      });
+      wrap.querySelectorAll('[data-person-wage-void]').forEach(btn=>btn.onclick=async()=>{
+        if(!confirm('Stornovať mzdovú zložku?'))return;
+        const reason=prompt('Dôvod storna (minimálne 8 znakov):');
+        if(!reason||reason.length<8)return;
+        try{await api('/api/wage-components/'+btn.dataset.personWageVoid+'/cancel',{method:'POST',body:JSON.stringify({reason})});
+          dirty=true;toast('Zložka auditovane stornovaná');await loadMonth()}
+        catch(e){toast(e.message,true)}
+      });
+      wrap.querySelector('#grPersonPunchForm').onsubmit=async e=>{
+        e.preventDefault();
+        const form=e.target,record=Object.fromEntries(new FormData(form));
+        const editId=record.event_id;delete record.event_id;
+        const instant=new Date(record.occurred_at);
+        if(!Number.isFinite(instant.getTime()))return toast('Neplatný dátum alebo čas',true);
+        record.occurred_at=instant.toISOString();
+        if(!editId)record.employee_id=employeeId;
+        try{await api(editId?'/api/corrections/'+editId:'/api/corrections/manual',
+          {method:'POST',body:JSON.stringify(record)});
+          dirty=true;toast(editId?'Príchod / odchod upravený':'Záznam pridaný');await loadMonth()}
+        catch(error){toast(error.message,true)}
+      };
+      wrap.querySelector('#grPersonWageForm').onsubmit=async e=>{
+        e.preventDefault();
+        const p=Object.fromEntries(new FormData(e.target));p.employee_id=employeeId;p.day=selectedDay;
+        if(p.mode==='time_range'){
+          const start=new Date(selectedDay+'T'+p.starts_at),end=new Date(selectedDay+'T'+p.ends_at);
+          if(!(start<end))return toast('Koniec musí byť po začiatku',true);
+          p.starts_at=start.toISOString();p.ends_at=end.toISOString();
+        }else{p.starts_at=null;p.ends_at=null}
+        try{await api('/api/wage-components',{method:'POST',body:JSON.stringify(p)});
+          dirty=true;toast('Mzdová zložka doplnená');await loadMonth()}
+        catch(error){toast(error.message,true)}
+      };
+    }
+    async function loadDay(){
+      if(!host.isConnected)return;
+      const seq=++sequence;
+      host.querySelector('#grPersonDayEditor').innerHTML='<p class="subtle">Načítavam záznamy a mzdové zložky…</p>';
+      try{
+        const [events,wages]=await Promise.all([
+          api('/api/corrections/events?employee_id='+employeeId+'&start='+selectedDay+'&end='+selectedDay),
+          api('/api/wage-components?year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId)
+        ]);
+        if(seq!==sequence||!host.isConnected)return;
+        activeEvents=events;activeWages=wages;renderDayEditor();
+      }catch(e){if(seq===sequence&&host.isConnected){host.querySelector('#grPersonDayEditor').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+    }
+    async function loadMonth(){
+      if(!host.isConnected)return;
+      const seq=++sequence;
+      host.querySelector('#grPersonalTable').innerHTML='<p class="subtle">Načítavam osobnú dochádzku…</p>';
+      try{
+        const response=await api('/api/group-report?mode=employee&year='+month.slice(0,4)+'&month='+Number(month.slice(5))+'&employee_id='+employeeId);
+        if(seq!==sequence||!host.isConnected)return;
+        dayRows=response.rows||[];
+        renderMonth();
+        loadDay();
+      }catch(e){if(seq===sequence&&host.isConnected){host.querySelector('#grPersonalTable').innerHTML='<p class="error">'+esc(e.message)+'</p>';toast(e.message,true)}}
+    }
+    await loadMonth();
+    if(host.isConnected)sheet.focus?.();
+  };
+})();
