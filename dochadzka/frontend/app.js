@@ -382,6 +382,16 @@ async function reports(){if(currentUser?.role==='employee')return window.BIDEmpl
  $('#adminCalendar')?.addEventListener('click',event=>{
    const chosen=event.target.closest('[data-cal-day]');
    if(chosen)$('#adminMonthlyTable')?.__bidSelectDay?.(chosen.dataset.calDay);
+   const monthMove=event.target.closest('[data-cal-move]');
+   if(monthMove){
+     const current=$('#adminMonthlyTable #grPersonMonth')?.value||$('#reportFrom')?.value.slice(0,7);
+     if(!current)return;
+     const date=new Date(current+'-01T12:00:00');
+     date.setMonth(date.getMonth()+Number(monthMove.dataset.calMove));
+     const next=localDate(date).slice(0,7);
+     if($('#reportFrom'))$('#reportFrom').value=next+'-01';
+     showCalendar();
+   }
  });
  showCalendar();
 }
